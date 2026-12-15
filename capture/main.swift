@@ -3,7 +3,7 @@
 //   cribe-capture --out <folder>
 //
 // Writes <folder>/mic.wav and <folder>/system.wav (16 kHz, mono, 16 bit) until it
-// receives SIGINT or SIGTERM. Both files share one time line: a position in the
+// receives SIGINT or SIGTERM, or until the process that started it ends. Both files share one time line: a position in the
 // file is a time since the start, and gaps in the audio are filled with silence.
 // Audio is appended as it arrives and synced to disk every few seconds, so a
 // killed helper loses at most those seconds; the WAV header is completed on a
@@ -260,6 +260,16 @@ for number in [SIGINT, SIGTERM] {
     source.resume()
     signalSources.append(source)
 }
+
+// Never record without the app that started the helper: stop when the parent ends.
+let parent = DispatchSource.makeProcessSource(identifier: getppid(), eventMask: .exit, queue: .main)
+parent.setEventHandler {
+    Task {
+        await recorder?.stop()
+        exit(0)
+    }
+}
+parent.resume()
 
 Task {
     switch AVCaptureDevice.authorizationStatus(for: .audio) {

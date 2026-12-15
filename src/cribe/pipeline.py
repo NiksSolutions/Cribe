@@ -3,6 +3,7 @@
 import json
 import re
 import wave
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -40,9 +41,10 @@ def process(
     transcriber: Transcriber,
     speakers: SpeakerModel | None = None,
     voices: VoiceLibrary | None = None,
+    on_progress: Callable[[str], None] = lambda step: None,
 ) -> Path:
     """Transcribe both tracks and write the transcript; returns its path."""
-    result = transcribe_recording(recording, config, transcriber, speakers, voices)
+    result = transcribe_recording(recording, config, transcriber, speakers, voices, on_progress)
     config.output_dir.mkdir(parents=True, exist_ok=True)
     path = config.output_dir / result.transcript.file_name
     path.write_text(render(result.transcript), encoding="utf-8")
@@ -56,6 +58,7 @@ def transcribe_recording(
     transcriber: Transcriber,
     speakers: SpeakerModel | None = None,
     voices: VoiceLibrary | None = None,
+    on_progress: Callable[[str], None] = lambda step: None,
 ) -> PipelineResult:
     """The mic track is the user; the system track is split into speakers.
 
@@ -67,7 +70,9 @@ def transcribe_recording(
         if not track.exists():
             raise RecordingError(f"{recording}: missing {track.name}")
 
+    on_progress("Transcribing your track (1 of 3)")
     mic_result = transcriber.transcribe(mic)
+    on_progress("Transcribing the other participants (2 of 3)")
     system_result = transcriber.transcribe(system)
     system_segments = [s for s in system_result.segments if _is_speech(s)]
 
@@ -80,6 +85,7 @@ def transcribe_recording(
         if system_segments:
             warnings.append("speakers not separated")
     else:
+        on_progress("Telling the speakers apart (3 of 3)")
         diarization = speakers.diarize(system)
         order = list(
             dict.fromkeys(

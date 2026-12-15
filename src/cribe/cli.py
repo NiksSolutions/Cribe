@@ -65,7 +65,8 @@ def record(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cribe", description="Local meeting transcription.")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help="config file")
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("app", help="run the menu bar app (the default)")
     commands.add_parser("record", help="record until Ctrl-C, then write the transcript")
     name = commands.add_parser("name", help="give a numbered speaker in a transcript a name")
     name.add_argument("transcript", type=Path)
@@ -80,6 +81,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as error:
         print(f"cribe: {error}", file=sys.stderr)
         return 1
+    if args.command in (None, "app"):
+        from cribe.app import run  # imported late: the commands work without the app's libraries
+
+        run(config)
+        return 0
     if args.command == "name":
         try:
             name_speaker(args.transcript, args.label, args.name, config)

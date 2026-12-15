@@ -122,3 +122,18 @@ def test_start_time_falls_back_to_the_audio_file_when_session_is_missing(
     )
     path = process(recording, Config(output_dir=tmp_path / "out"), fake)
     assert path.name == "2026-03-02 1000.md"
+
+
+def test_progress_names_each_step(recording: Path, tmp_path: Path) -> None:
+    fake = FakeTranscriber(
+        {
+            "mic.wav": TrackTranscript(segments=[], language="de"),
+            "system.wav": TrackTranscript(segments=[], language="de"),
+        }
+    )
+    steps: list[str] = []
+    process(recording, Config(output_dir=tmp_path / "out"), fake, on_progress=steps.append)
+    assert steps == [
+        "Transcribing your track (1 of 3)",
+        "Transcribing the other participants (2 of 3)",
+    ]

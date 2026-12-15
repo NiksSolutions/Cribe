@@ -12,3 +12,16 @@ Build it with `make capture`, then run `.venv/bin/cribe record` from the termina
 - [ ] Something said 20 seconds in has a timestamp close to `00:00:20` on both tracks.
 - [ ] Deny the microphone in System Settings > Privacy & Security: `cribe record` stops at once and names the microphone permission. Same for screen and system audio recording.
 - [ ] Kill the helper during a recording (`pkill -9 cribe-capture`): both files still hold the audio up to the last few seconds.
+
+## Menu bar app
+
+Start it with `.venv/bin/cribe`.
+
+- [ ] "Cribe" appears in the menu bar. The menu shows "Start recording", "Ready", a greyed-out "Open last transcript" and "Quit Cribe".
+- [ ] Start recording asks "Have all participants agreed to being recorded?" with Yes and Cancel. Cancel: nothing changes, and no new folder appears in the recordings folder.
+- [ ] Yes: the title turns into a red dot with a running clock, and the menu offers "Stop recording".
+- [ ] Stop recording: the title shows the hourglass, the status line names the step (1 of 3 to 3 of 3), and Start is greyed out until it is done.
+- [ ] When it is done a notification names the transcript, and "Open last transcript" opens it.
+- [ ] Start a second recording right after: the consent question comes again.
+- [ ] With the whisper model path set to a file that does not exist, Stop ends in an error message and Start works again afterwards.
+- [ ] Quit Cribe during a recording: no `cribe-capture` process is left (`pgrep cribe-capture`). The same after `kill -9` of the app.

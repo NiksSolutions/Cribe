@@ -19,3 +19,11 @@ A menu bar app with Start and Stop. Start asks "Have all participants agreed to 
 
 ## Notes
 Keep the menu bar layer thin. Check the current state of the menu bar library with the docs before choosing it. The look of the running app is on the manual checklist.
+
+## Blocked
+The state logic is written and tested without a user interface, and the app starts without errors (run for a few seconds, nothing logged). Nobody has looked at it yet, and it cannot record until 003's permissions are granted. A person has to run the "Menu bar app" section of `docs/manual-checklist.md`; until then the consent popup, the red title, the progress line and the notification are unproven.
+
+What differs from the issue text:
+- Progress is the current step ("Transcribing your track (1 of 3)"), not a percentage.
+- The notification is sent with `osascript`; clicking it does not open the transcript. "Open last transcript" in the menu does.
+- The capture helper now also stops when the process that started it ends, so quitting or killing the app can never leave a recording running.
