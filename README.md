@@ -21,6 +21,16 @@ make check   # linter, type check, tests
 
 The folder holds `mic.wav` (you) and `system.wav` (everyone else). The transcript is written as `<output_dir>/<YYYY-MM-DD HHMM>.md` and its path is printed.
 
+## Benchmark
+
+```sh
+.venv/bin/cribe-benchmark <references folder> --json run.json
+.venv/bin/cribe-benchmark <references folder> --model other.bin --json other.json
+.venv/bin/cribe-benchmark --compare run.json other.json   # exit 1 if anything got worse
+```
+
+Each reference is a folder with `mic.wav`, `system.wav` and `reference.md`: the transcript in Cribe's format, corrected by hand. The `languages` in its frontmatter label the clip (use `[gsw]` for Swiss German). Reported per clip: word error rate, share of words given to the wrong speaker, and seconds of processing per minute of audio. Keep references outside this repository; they are confidential.
+
 ## Config
 
 `~/.config/cribe/config.toml`; every setting is optional.

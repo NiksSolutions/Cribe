@@ -1,6 +1,6 @@
 ---
 title: Benchmark the pipeline against reference transcripts
-status: open
+status: done
 type: afk
 blockedBy: [001-transcribe-a-recording]
 prd: cribe-v1
@@ -20,3 +20,7 @@ prd: cribe-v1
 
 ## Notes
 The references themselves come from issue 012 (human). Voice-library recognition across meetings is added to the report in issue 006.
+
+## Done
+- The word error rate compares the whole transcript in turn order, so it also rises when turns of the two tracks come out in the wrong order. On the sample clip that is the entire error (77.8% with every word right): the timestamp problem noted in 001. Fix the timestamps (005), not the measure.
+- Speaker error is counted over the words the alignment lines up; words the transcript misses count in the word error rate only.

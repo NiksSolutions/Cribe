@@ -8,6 +8,7 @@ dependencies = []
 
 [project.scripts]
 cribe-process = "cribe.cli:process_main"
+cribe-benchmark = "cribe.benchmark:main"
 
 [build-system]
 requires = ["hatchling"]

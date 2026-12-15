@@ -24,6 +24,14 @@ class RecordingError(Exception):
 
 def process(recording: Path, config: Config, transcriber: Transcriber) -> Path:
     """Transcribe both tracks and write the transcript; returns its path."""
+    transcript = transcribe_recording(recording, config, transcriber)
+    config.output_dir.mkdir(parents=True, exist_ok=True)
+    path = config.output_dir / transcript.file_name
+    path.write_text(render(transcript), encoding="utf-8")
+    return path
+
+
+def transcribe_recording(recording: Path, config: Config, transcriber: Transcriber) -> Transcript:
     mic, system = recording / MIC_TRACK, recording / SYSTEM_TRACK
     for track in (mic, system):
         if not track.exists():
@@ -42,14 +50,13 @@ def process(recording: Path, config: Config, transcriber: Transcriber) -> Path:
         if any(_is_speech(s) for s in result.segments)
     ))  # fmt: skip
 
-    duration = timedelta(seconds=max(_seconds(mic), _seconds(system)))
+    duration = timedelta(seconds=audio_seconds(recording))
     start = _start_time(recording, mic, duration)
-    transcript = Transcript(start=start, end=start + duration, languages=languages, turns=turns)
+    return Transcript(start=start, end=start + duration, languages=languages, turns=turns)
 
-    config.output_dir.mkdir(parents=True, exist_ok=True)
-    path = config.output_dir / transcript.file_name
-    path.write_text(render(transcript), encoding="utf-8")
-    return path
+
+def audio_seconds(recording: Path) -> float:
+    return max(_seconds(recording / MIC_TRACK), _seconds(recording / SYSTEM_TRACK))
 
 
 def _is_speech(segment: Segment) -> bool:

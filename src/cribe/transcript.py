@@ -1,8 +1,9 @@
 """The transcript file: frontmatter plus one paragraph per speaker turn."""
 
 import json
+import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 FORMAT_VERSION = 1
 
@@ -55,3 +56,33 @@ def render(transcript: Transcript) -> str:
     for turn in transcript.turns:
         lines += ["", f"**[{_timestamp(turn.start)}] {turn.speaker}:** {turn.text}"]
     return "\n".join(lines) + "\n"
+
+
+_TURN = re.compile(r"^\*\*\[(\d+):(\d\d):(\d\d)\] (.+?):\*\* ?(.*)$")
+
+
+def parse(text: str) -> Transcript:
+    """Read a transcript file, as Cribe wrote it or as a person corrected it."""
+    _, front, body = text.split("---\n", 2)
+    fields: dict[str, str] = {}
+    for line in front.splitlines():
+        key, colon, value = line.partition(":")
+        if colon and not line.startswith(" "):
+            fields[key.strip()] = value.strip().strip('"')
+
+    start = datetime.fromisoformat(f"{fields['date']}T{fields['start']}")
+    end = datetime.fromisoformat(f"{fields['date']}T{fields['end']}")
+    if end < start:  # the meeting ran past midnight
+        end += timedelta(days=1)
+    languages = [code.strip() for code in fields.get("languages", "").strip("[]").split(",")]
+
+    turns: list[Turn] = []
+    for paragraph in re.split(r"\n\s*\n", body.strip()):
+        first, *rest = paragraph.strip().splitlines()
+        match = _TURN.match(first)
+        if not match:
+            continue
+        hours, minutes, seconds, speaker, said = match.groups()
+        at = int(hours) * 3600 + int(minutes) * 60 + int(seconds)
+        turns.append(Turn(at, speaker, " ".join([said, *(line.strip() for line in rest)]).strip()))
+    return Transcript(start, end, [code for code in languages if code], turns)
