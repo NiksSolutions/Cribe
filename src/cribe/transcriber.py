@@ -1,0 +1,75 @@
+"""Speech to text for one audio track."""
+
+import json
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class Segment:
+    start: float  # seconds from the start of the track
+    end: float
+    text: str
+
+
+@dataclass(frozen=True)
+class TrackTranscript:
+    segments: list[Segment]
+    language: str
+
+
+class TranscriberError(Exception):
+    pass
+
+
+class Transcriber(Protocol):
+    def transcribe(self, audio: Path) -> TrackTranscript: ...
+
+
+@dataclass(frozen=True)
+class WhisperCpp:
+    """Runs whisper.cpp's `whisper-cli` and reads its JSON output."""
+
+    model_path: Path
+    cli: str = "whisper-cli"
+    language: str = "auto"
+
+    def transcribe(self, audio: Path) -> TrackTranscript:
+        if not self.model_path.exists():
+            raise TranscriberError(
+                f"whisper model not found at {self.model_path}; "
+                "download a ggml model and set model_path in the config"
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            command = [
+                self.cli,
+                "-m", str(self.model_path),
+                "-f", str(audio),
+                "-l", self.language,
+                "-oj",
+                "-of", str(out),
+                "-np",
+            ]  # fmt: skip
+            try:
+                done = subprocess.run(command, capture_output=True, text=True)
+            except FileNotFoundError as error:
+                raise TranscriberError(f"cannot run '{self.cli}': not found") from error
+            result = out.with_suffix(".json")
+            if done.returncode != 0 or not result.exists():
+                detail = done.stderr.strip() or f"exit code {done.returncode}"
+                raise TranscriberError(f"{self.cli} failed on {audio.name}: {detail}")
+            data = json.loads(result.read_text(encoding="utf-8"))
+
+        segments = [
+            Segment(
+                start=item["offsets"]["from"] / 1000,
+                end=item["offsets"]["to"] / 1000,
+                text=item["text"],
+            )
+            for item in data["transcription"]
+        ]
+        return TrackTranscript(segments=segments, language=data["result"]["language"])

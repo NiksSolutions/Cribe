@@ -1,0 +1,123 @@
+from pathlib import Path
+
+from conftest import FakeTranscriber, seg
+
+from cribe.config import Config
+from cribe.pipeline import process
+from cribe.transcriber import TrackTranscript
+
+
+def run(recording: Path, tmp_path: Path, mic: list, system: list, **kw: str) -> str:
+    fake = FakeTranscriber(
+        {
+            "mic.wav": TrackTranscript(segments=mic, language=kw.get("mic_lang", "de")),
+            "system.wav": TrackTranscript(segments=system, language=kw.get("sys_lang", "de")),
+        }
+    )
+    config = Config(output_dir=tmp_path / "out", user_name="Kim Muster")
+    path = process(recording, config, fake)
+    return path.read_text(encoding="utf-8")
+
+
+def test_writes_file_named_by_start_time(recording: Path, tmp_path: Path) -> None:
+    fake = FakeTranscriber(
+        {
+            "mic.wav": TrackTranscript(segments=[seg(1, 2, "Hallo.")], language="de"),
+            "system.wav": TrackTranscript(segments=[], language="de"),
+        }
+    )
+    path = process(recording, Config(output_dir=tmp_path / "out"), fake)
+    assert path == tmp_path / "out" / "2026-12-15 1400.md"
+    assert path.exists()
+
+
+def test_frontmatter(recording: Path, tmp_path: Path) -> None:
+    text = run(
+        recording,
+        tmp_path,
+        mic=[seg(4, 8, "Guten Tag zusammen.")],
+        system=[seg(9, 12, "Is that the final version?")],
+        sys_lang="en",
+    )
+    front = text.split("---\n")[1]
+    assert front == (
+        "cribe_version: 1\n"
+        "date: 2026-12-15\n"
+        'start: "14:00"\n'
+        'end: "14:52"\n'
+        "duration_min: 52\n"
+        "languages: [de, en]\n"
+        "speakers:\n"
+        '  - "Kim Muster"\n'
+        '  - "Speaker 1"\n'
+        "title:\n"
+    )
+
+
+def test_turns_are_ordered_across_tracks_and_merged(recording: Path, tmp_path: Path) -> None:
+    text = run(
+        recording,
+        tmp_path,
+        mic=[
+            seg(4, 6, " Guten Tag zusammen,"),
+            seg(6, 8, "danke für die Zeit."),
+            seg(75, 77, "Ja."),
+        ],
+        system=[seg(9, 12, "Hallo, ja gern."), seg(12, 15, "Ich hab das Schema dabei.")],
+    )
+    body = text.split("---\n", 2)[2]
+    assert body == (
+        "\n"
+        "**[00:00:04] Kim Muster:** Guten Tag zusammen, danke für die Zeit.\n"
+        "\n"
+        "**[00:00:09] Speaker 1:** Hallo, ja gern. Ich hab das Schema dabei.\n"
+        "\n"
+        "**[00:01:15] Kim Muster:** Ja.\n"
+    )
+
+
+def test_timestamps_past_one_hour(recording: Path, tmp_path: Path) -> None:
+    text = run(recording, tmp_path, mic=[seg(3725, 3727, "Noch da?")], system=[])
+    assert "**[01:02:05] Kim Muster:** Noch da?" in text
+
+
+def test_non_speech_segments_are_dropped(recording: Path, tmp_path: Path) -> None:
+    text = run(
+        recording,
+        tmp_path,
+        mic=[seg(1, 2, "[BLANK_AUDIO]"), seg(3, 4, "  "), seg(5, 6, "Los.")],
+        system=[seg(2, 3, "(Musik)")],
+    )
+    assert "BLANK" not in text and "Musik" not in text
+    assert "Speaker 1" not in text
+    assert "**[00:00:05] Kim Muster:** Los." in text
+
+
+def test_both_tracks_are_transcribed(recording: Path, tmp_path: Path) -> None:
+    fake = FakeTranscriber(
+        {
+            "mic.wav": TrackTranscript(segments=[], language="de"),
+            "system.wav": TrackTranscript(segments=[], language="de"),
+        }
+    )
+    process(recording, Config(output_dir=tmp_path / "out"), fake)
+    assert sorted(p.name for p in fake.calls) == ["mic.wav", "system.wav"]
+
+
+def test_start_time_falls_back_to_the_audio_file_when_session_is_missing(
+    recording: Path, tmp_path: Path
+) -> None:
+    import os
+    from datetime import datetime
+
+    (recording / "session.json").unlink()
+    ended = datetime(2026, 3, 2, 10, 52).timestamp()
+    os.utime(recording / "mic.wav", (ended, ended))
+    fake = FakeTranscriber(
+        {
+            "mic.wav": TrackTranscript(segments=[], language="de"),
+            "system.wav": TrackTranscript(segments=[], language="de"),
+        }
+    )
+    path = process(recording, Config(output_dir=tmp_path / "out"), fake)
+    assert path.name == "2026-03-02 1000.md"

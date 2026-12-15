@@ -1,6 +1,6 @@
 ---
 title: Transcribe a two-track recording into a transcript file
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: cribe-v1
@@ -23,3 +23,7 @@ prd: cribe-v1
 - `whisper-cli` (whisper.cpp, Homebrew) is installed. A `ggml-large-v3-turbo-q8_0.bin` model is at `~/Library/Caches/Freeloop/voice/`; make the model path a config value and do not depend on that cache location by default.
 - Recording metadata (start time) lives in a small `session.json` in the recording folder; the recorder writes it from issue 003 on.
 - No personal names or paths in code or fixtures.
+
+## Done
+- Set up with a plain virtual environment (`make setup`): on this Mac `uv` could not reach PyPI while `pip` could. `pyproject.toml` is standard, so `uv sync` works where uv has network access.
+- Checked with the real `large-v3-turbo` model on a German and an English clip. Seen there: whisper starts a segment at 00:00:00 even when the track begins with silence, so turn order across the two tracks can be wrong. Voice activity detection (`whisper-cli --vad`) should fix it; measure it with the benchmark (002) and settle it in 005.
