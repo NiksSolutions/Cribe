@@ -6,7 +6,7 @@ import pytest
 from conftest import FakeTranscriber, seg, write_wav
 
 from cribe import benchmark
-from cribe.benchmark import compare, run_benchmark, speaker_error, word_error_rate
+from cribe.benchmark import compare, recognition, run_benchmark, speaker_error, word_error_rate
 from cribe.config import Config
 from cribe.transcriber import TrackTranscript
 from cribe.transcript import Transcript, Turn, render
@@ -123,7 +123,9 @@ def test_compare_shows_what_got_worse(capsys: pytest.CaptureFixture[str], tmp_pa
         clip = {"name": "weekly", "languages": ["de"], "wer": wer, "speaker_error": spk,
                 "seconds_per_audio_minute": speed, "audio_minutes": 2.0, "words": 5}  # fmt: skip
         total = {"wer": wer, "speaker_error": spk, "seconds_per_audio_minute": speed}
-        return {"settings": {}, "clips": [clip], "by_language": {"de": wer}, "total": total}
+        voices = {"recognised": 2, "heard_again": 2, "wrong_name": 0}
+        return {"settings": {}, "clips": [clip], "by_language": {"de": wer}, "total": total,
+                "voices": voices}  # fmt: skip
 
     a, b = tmp_path / "a.json", tmp_path / "b.json"
     a.write_text(json.dumps(result(0.10, 0.05, 4.0)))
@@ -142,3 +144,27 @@ def test_folder_without_references_fails(
 ) -> None:
     assert benchmark.main([str(tmp_path), "--config", str(tmp_path / "none.toml")]) == 1
     assert "reference.md" in capsys.readouterr().err
+
+
+def test_recognition_counts_people_heard_again_and_wrong_names() -> None:
+    anna, ben, cem = [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]
+    clips = [
+        {"Anna": anna, "Ben": ben},
+        # Anna is recognised, Ben sounds different today, Cem sounds like Anna.
+        {"Anna": [0.9, 0.1, 0.0], "Ben": [0.0, 0.3, 0.9], "Cem": [0.95, 0.0, 0.1]},
+        {"Cem": cem},
+    ]
+    counts = recognition(Config(match_threshold=0.6, ask_threshold=0.4), clips)
+    assert counts == {"recognised": 1, "heard_again": 3, "wrong_name": 1}
+
+
+def test_run_reports_voices_across_clips(references: Path) -> None:
+    from test_speakers import FakeSpeakers
+
+    from cribe.speakers import SpeakerSpan
+
+    # The remote speaker has the same voice in both clips but different names in the
+    # references (Anna, Ben): heard once each, so nobody is heard again.
+    speakers = FakeSpeakers([SpeakerSpan(2, 3, 0)], {0: [1.0, 0.0]})
+    result = run_benchmark(references, Config(user_name="Kim"), fake(), speakers)
+    assert result["voices"] == {"recognised": 0, "heard_again": 0, "wrong_name": 1}

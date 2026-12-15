@@ -10,6 +10,7 @@ from cribe.pipeline import RecordingError, process
 from cribe.recorder import CaptureError, Recording, start_recording
 from cribe.speakers import SpeakerError, SpeakerModel, make_speaker_model
 from cribe.transcriber import Transcriber, TranscriberError, WhisperCpp
+from cribe.voices import name_speaker, open_library
 
 
 def _whisper(config: Config) -> WhisperCpp:
@@ -53,7 +54,7 @@ def record(
         wait_for_stop(recording)
         folder = recording.stop()
         print("Transcribing ...", file=sys.stderr)
-        path = process(folder, config, transcriber, speakers)
+        path = process(folder, config, transcriber, speakers, open_library(config))
     except (CaptureError, RecordingError, TranscriberError, SpeakerError) as error:
         print(f"cribe: {error}", file=sys.stderr)
         return 1
@@ -66,6 +67,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help="config file")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("record", help="record until Ctrl-C, then write the transcript")
+    name = commands.add_parser("name", help="give a numbered speaker in a transcript a name")
+    name.add_argument("transcript", type=Path)
+    name.add_argument("label", help='the speaker as written in the transcript, e.g. "Speaker 2"')
+    name.add_argument("name", help="the person's name")
+    voices = commands.add_parser("voices", help="list the people whose voice Cribe knows")
+    voices.add_argument("--forget", metavar="NAME", help="delete this person's voice")
     args = parser.parse_args(argv)
 
     try:
@@ -73,6 +80,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as error:
         print(f"cribe: {error}", file=sys.stderr)
         return 1
+    if args.command == "name":
+        try:
+            name_speaker(args.transcript, args.label, args.name, config)
+        except (ValueError, OSError) as error:
+            print(f"cribe: {error}", file=sys.stderr)
+            return 1
+        return 0
+    if args.command == "voices":
+        library = open_library(config)
+        if args.forget:
+            if not library.forget(args.forget):
+                print(f"cribe: no voice stored for '{args.forget}'", file=sys.stderr)
+                return 1
+            return 0
+        print("\n".join(library.names()))
+        return 0
     return record(config, _whisper(config), speakers=_speakers(config))
 
 
@@ -87,7 +110,9 @@ def process_main(argv: Sequence[str] | None = None) -> int:
 
     try:
         config = load_config(args.config)
-        path = process(args.recording, config, _whisper(config), _speakers(config))
+        path = process(
+            args.recording, config, _whisper(config), _speakers(config), open_library(config)
+        )
     except (ConfigError, RecordingError, TranscriberError, SpeakerError) as error:
         print(f"cribe-process: {error}", file=sys.stderr)
         return 1

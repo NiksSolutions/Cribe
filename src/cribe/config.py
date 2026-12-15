@@ -44,6 +44,12 @@ class Config:
     )
     # Voices closer than this count as one person: higher means fewer speakers.
     speaker_threshold: float = 0.5
+    # Folder of the voice library: names and voice fingerprints, no audio.
+    voices_dir: Path = field(default_factory=lambda: _SUPPORT / "voices")
+    # A voice this similar to a known one (0 to 1) gets that person's name.
+    match_threshold: float = 0.6
+    # Between this and match_threshold Cribe asks instead of naming.
+    ask_threshold: float = 0.4
     # Spoken language as a whisper code ("de", "en"), or "auto" to detect it.
     language: str = "auto"
     # Name or path of the whisper.cpp command line tool.

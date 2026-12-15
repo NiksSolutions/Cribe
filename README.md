@@ -26,6 +26,16 @@ make check     # linter, type check, tests
 
 The others on the call appear as `Speaker 1`, `Speaker 2`, ... in order of first appearance. Without the speaker models they are all `Speaker 1` and the transcript carries `warnings: [speakers not separated]`.
 
+### Naming speakers
+
+```sh
+.venv/bin/cribe name "<transcript>.md" "Speaker 2" "Anna Meier"   # rename in the file, remember the voice
+.venv/bin/cribe voices                                            # people Cribe knows
+.venv/bin/cribe voices --forget "Anna Meier"
+```
+
+A named voice is recognised in later meetings. Cribe stores a fingerprint of the voice (a list of numbers), never audio, in `voices_dir`. A voice that only resembles a known one keeps its number; Cribe does not guess. Name speakers before renaming or moving the transcript file: the voices of its unnamed speakers are filed under its file name.
+
 A recording folder holds `mic.wav` (you) and `system.wav` (everyone else). The transcript is written as `<output_dir>/<YYYY-MM-DD HHMM>.md` and its path is printed.
 
 ## Benchmark
@@ -47,6 +57,9 @@ output_dir = "~/Documents/Cribe/transcripts"   # where transcripts go
 user_name = "Me"                                # your name in the transcript
 model_path = "~/Library/Application Support/Cribe/models/ggml-large-v3-turbo.bin"
 speaker_threshold = 0.5                         # higher: fewer speakers are told apart
+match_threshold = 0.6                           # voice similarity (0 to 1) needed to use a known name
+ask_threshold = 0.4                             # below this a voice counts as unknown
+voices_dir = "~/Library/Application Support/Cribe/voices"
 language = "auto"                               # or "de", "en"
 whisper_cli = "whisper-cli"
 recordings_dir = "~/Library/Application Support/Cribe/recordings"   # audio while it is needed

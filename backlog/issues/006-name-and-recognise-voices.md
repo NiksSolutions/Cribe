@@ -1,6 +1,6 @@
 ---
 title: Name a speaker once, recognise them next time
-status: open
+status: done
 type: afk
 blockedBy: [005-separate-the-other-speakers]
 prd: cribe-v1
@@ -20,3 +20,9 @@ prd: cribe-v1
 
 ## Notes
 The pipeline has to keep, per transcript, the fingerprints of its temporary speakers (a sidecar file next to the recording data, not in the output folder) so naming can happen later.
+
+## Done
+- The fingerprints of a transcript's unnamed speakers are kept in `<voices_dir>/pending/<transcript file name>.json`. A transcript that was renamed or moved can therefore no longer be named.
+- A person is given to one speaker per meeting, the one who sounds most like them; a second similar voice is reported as uncertain.
+- Only explicit naming changes a stored voice. An automatic match does not, so a wrong match cannot shift a fingerprint.
+- Thresholds (`match_threshold` 0.6, `ask_threshold` 0.4) are first guesses: with synthetic voices the same voice scored 0.91 to 0.96 and different voices at most 0.32. Real voices over a call will be closer together; settle the values in 012.

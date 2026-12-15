@@ -9,6 +9,7 @@ import argparse
 import json
 import re
 import sys
+import tempfile
 import time
 from collections import Counter
 from collections.abc import Sequence
@@ -21,6 +22,7 @@ from cribe.pipeline import RecordingError, audio_seconds, transcribe_recording
 from cribe.speakers import SpeakerError, SpeakerModel, make_speaker_model
 from cribe.transcriber import Transcriber, TranscriberError, WhisperCpp
 from cribe.transcript import Turn, parse
+from cribe.voices import VoiceLibrary
 
 REFERENCE_FILE = "reference.md"
 
@@ -79,23 +81,54 @@ def word_error_rate(reference: list[Turn], hypothesis: list[Turn]) -> float:
     return errors / len(ref) if ref else 0.0
 
 
-def speaker_error(reference: list[Turn], hypothesis: list[Turn]) -> float:
-    """Share of lined-up words given to the wrong speaker.
+def speaker_mapping(reference: list[Turn], hypothesis: list[Turn]) -> dict[str, str]:
+    """Which reference speaker each output label stands for.
 
-    Each output label stands for the reference speaker it overlaps most, one
-    label per person, so `Speaker 2` can be right without being named.
+    A label stands for the reference speaker it overlaps most, one label per
+    person, so `Speaker 2` can be right without being named.
     """
     ref, hyp = _words(reference), _words(hypothesis)
     _, pairs = _align(ref, hyp)
-    if not pairs:
-        return 0.0
     together = Counter((hyp[j][1], ref[i][1]) for i, j in pairs)
     mapping: dict[str, str] = {}
     for (label, name), _count in together.most_common():
         if label not in mapping and name not in mapping.values():
             mapping[label] = name
+    return mapping
+
+
+def speaker_error(reference: list[Turn], hypothesis: list[Turn]) -> float:
+    """Share of lined-up words given to the wrong speaker."""
+    ref, hyp = _words(reference), _words(hypothesis)
+    _, pairs = _align(ref, hyp)
+    if not pairs:
+        return 0.0
+    mapping = speaker_mapping(reference, hypothesis)
     wrong = sum(1 for i, j in pairs if mapping.get(hyp[j][1]) != ref[i][1])
     return wrong / len(pairs)
+
+
+def recognition(config: Config, clips: list[dict[str, list[float]]]) -> dict[str, int]:
+    """Plays the clips in order through an empty voice library.
+
+    Each clip maps the reference names of its speakers to their fingerprints.
+    Everyone is named after their first clip. Counted: how often a person heard
+    before is recognised, and how often a voice gets somebody else's name.
+    """
+    counts = {"recognised": 0, "heard_again": 0, "wrong_name": 0}
+    with tempfile.TemporaryDirectory() as folder:
+        voices = VoiceLibrary(Path(folder), config.match_threshold, config.ask_threshold)
+        for clip in clips:
+            for name, fingerprint in clip.items():
+                match = voices.match(fingerprint)
+                if name in voices.names():
+                    counts["heard_again"] += 1
+                    counts["recognised"] += match.certain and match.name == name
+                if match.certain and match.name != name:
+                    counts["wrong_name"] += 1
+            for name, fingerprint in clip.items():
+                voices.add(name, fingerprint)
+    return counts
 
 
 def run_benchmark(
@@ -109,12 +142,18 @@ def run_benchmark(
         raise RecordingError(f"{references}: no folder with a {REFERENCE_FILE}")
 
     clips: list[dict[str, Any]] = []
+    heard: list[dict[str, list[float]]] = []
     for folder in folders:
         reference = parse((folder / REFERENCE_FILE).read_text(encoding="utf-8"))
         began = time.perf_counter()
-        output = transcribe_recording(folder, config, transcriber, speakers).transcript
+        result = transcribe_recording(folder, config, transcriber, speakers)
+        output = result.transcript
         took = time.perf_counter() - began
         minutes = audio_seconds(folder) / 60
+        names = speaker_mapping(reference.turns, output.turns)
+        heard.append(
+            {names[label]: fp for label, fp in result.fingerprints.items() if label in names}
+        )
         clips.append(
             {
                 "name": folder.name,
@@ -140,6 +179,8 @@ def run_benchmark(
             "vad_model_path": str(config.vad_model_path),
             "embedding_model_path": str(config.embedding_model_path),
             "speaker_threshold": config.speaker_threshold,
+            "match_threshold": config.match_threshold,
+            "ask_threshold": config.ask_threshold,
             "speakers_separated": speakers is not None,
         },
         "clips": clips,
@@ -154,6 +195,7 @@ def run_benchmark(
                 "seconds_per_audio_minute", "audio_minutes", clips
             ),
         },
+        "voices": recognition(config, heard),
     }
 
 
@@ -172,6 +214,15 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
         speed = "seconds_per_audio_minute"
         if new[name][speed] > old[speed] * SPEED_TOLERANCE:
             worse.append(f"{name}: {speed} {old[speed]:.1f} -> {new[name][speed]:.1f}")
+    was, now = before.get("voices"), after.get("voices")
+    if was and now:
+        if now["recognised"] * was["heard_again"] < was["recognised"] * now["heard_again"]:
+            worse.append(
+                f"voices: recognised {was['recognised']} of {was['heard_again']}"
+                f" -> {now['recognised']} of {now['heard_again']}"
+            )
+        if now["wrong_name"] > was["wrong_name"]:
+            worse.append(f"voices: wrong name {was['wrong_name']} -> {now['wrong_name']}")
     return worse
 
 
@@ -192,6 +243,12 @@ def format_table(result: dict[str, Any]) -> str:
         f"{'total':<{width}}{'':<8}{total['wer']:>8.1%}"
         f"{total['speaker_error']:>10.1%}{total['seconds_per_audio_minute']:>8.1f}"
     )
+    voices = result["voices"]
+    if voices["heard_again"] or voices["wrong_name"]:
+        lines.append(
+            f"voices heard again: {voices['recognised']} of {voices['heard_again']} recognised,"
+            f" {voices['wrong_name']} given a wrong name"
+        )
     return "\n".join(lines)
 
 
@@ -219,6 +276,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--whisper-cli", help="whisper-cli to use instead of the config's")
     parser.add_argument("--embedding-model", type=Path, help="speaker embedding model to use")
     parser.add_argument("--speaker-threshold", type=float, help="speaker clustering threshold")
+    parser.add_argument("--match-threshold", type=float, help="voice match threshold")
     parser.add_argument("--user-name", help="name of the mic track's speaker in the references")
     args = parser.parse_args(argv)
 
@@ -238,6 +296,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "whisper_cli": args.whisper_cli,
             "embedding_model_path": args.embedding_model,
             "speaker_threshold": args.speaker_threshold,
+            "match_threshold": args.match_threshold,
             "user_name": args.user_name,
         }
         config = replace(config, **{k: v for k, v in overrides.items() if v is not None})

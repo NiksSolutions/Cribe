@@ -11,6 +11,7 @@ from cribe.config import Config
 from cribe.speakers import Diarization, SpeakerModel
 from cribe.transcriber import Segment, Transcriber
 from cribe.transcript import Transcript, Turn, render
+from cribe.voices import VoiceLibrary, save_pending
 
 MIC_TRACK = "mic.wav"
 SYSTEM_TRACK = "system.wav"
@@ -27,8 +28,10 @@ class RecordingError(Exception):
 @dataclass(frozen=True)
 class PipelineResult:
     transcript: Transcript
-    # Voice fingerprint of each numbered speaker, by its label in the transcript.
+    # Voice fingerprint of each still numbered speaker, by its label in the transcript.
     fingerprints: dict[str, list[float]]
+    # Numbered speakers who may be a known person: label -> that person's name.
+    uncertain: dict[str, str]
 
 
 def process(
@@ -36,12 +39,14 @@ def process(
     config: Config,
     transcriber: Transcriber,
     speakers: SpeakerModel | None = None,
+    voices: VoiceLibrary | None = None,
 ) -> Path:
     """Transcribe both tracks and write the transcript; returns its path."""
-    transcript = transcribe_recording(recording, config, transcriber, speakers).transcript
+    result = transcribe_recording(recording, config, transcriber, speakers, voices)
     config.output_dir.mkdir(parents=True, exist_ok=True)
-    path = config.output_dir / transcript.file_name
-    path.write_text(render(transcript), encoding="utf-8")
+    path = config.output_dir / result.transcript.file_name
+    path.write_text(render(result.transcript), encoding="utf-8")
+    save_pending(config, path, result.fingerprints, result.uncertain)
     return path
 
 
@@ -50,10 +55,12 @@ def transcribe_recording(
     config: Config,
     transcriber: Transcriber,
     speakers: SpeakerModel | None = None,
+    voices: VoiceLibrary | None = None,
 ) -> PipelineResult:
-    """The mic track is the user; the system track is split into numbered speakers.
+    """The mic track is the user; the system track is split into speakers.
 
-    Without a speaker model everyone on the system track is `Speaker 1`.
+    A speaker whose voice the library knows gets that name, the others are
+    numbered. Without a speaker model everyone on the system track is `Speaker 1`.
     """
     mic, system = recording / MIC_TRACK, recording / SYSTEM_TRACK
     for track in (mic, system):
@@ -66,6 +73,7 @@ def transcribe_recording(
 
     warnings: list[str] = []
     fingerprints: dict[str, list[float]] = {}
+    uncertain: dict[str, str] = {}
     labelled = [(s, config.user_name) for s in mic_result.segments]
     if speakers is None or not system_segments:
         labelled += [(s, "Speaker 1") for s in system_segments]
@@ -73,16 +81,24 @@ def transcribe_recording(
             warnings.append("speakers not separated")
     else:
         diarization = speakers.diarize(system)
+        order = list(
+            dict.fromkeys(
+                _speaker_of(segment, diarization)
+                for segment in sorted(system_segments, key=lambda s: s.start)
+            )
+        )
+        names, candidates = _recognise(order, diarization, voices)
         labels: dict[int, str] = {}
-        for segment in sorted(system_segments, key=lambda s: s.start):
-            number = _speaker_of(segment, diarization)
-            label = labels.setdefault(number, f"Speaker {len(labels) + 1}")
-            labelled.append((segment, label))
-        fingerprints = {
-            label: diarization.fingerprints[number]
-            for number, label in labels.items()
-            if number in diarization.fingerprints
-        }
+        for number in order:
+            if number in names:
+                labels[number] = names[number]
+                continue
+            labels[number] = f"Speaker {len(labels) - len(names.keys() & labels.keys()) + 1}"
+            if number in diarization.fingerprints:
+                fingerprints[labels[number]] = diarization.fingerprints[number]
+            if number in candidates:
+                uncertain[labels[number]] = candidates[number]
+        labelled += [(s, labels[_speaker_of(s, diarization)]) for s in system_segments]
     turns = _merge_turns(labelled)
 
     languages = list(dict.fromkeys(
@@ -96,7 +112,40 @@ def transcribe_recording(
     transcript = Transcript(
         start=start, end=start + duration, languages=languages, turns=turns, warnings=warnings
     )
-    return PipelineResult(transcript, fingerprints)
+    return PipelineResult(transcript, fingerprints, uncertain)
+
+
+def _recognise(
+    order: list[int], diarization: Diarization, voices: VoiceLibrary | None
+) -> tuple[dict[int, str], dict[int, str]]:
+    """Known people among the speakers: (certain names, candidates to ask about).
+
+    A person is given to one speaker only, the one who sounds most like them.
+    """
+    names: dict[int, str] = {}
+    candidates: dict[int, str] = {}
+    if voices is None:
+        return names, candidates
+    scored = sorted(
+        (
+            (score, number, name)
+            for number in order
+            if number in diarization.fingerprints
+            for name, score in voices.scores(diarization.fingerprints[number]).items()
+        ),
+        reverse=True,
+    )
+    for score, number, name in scored:
+        if number in names or number in candidates:
+            continue
+        match = voices.judge(name, score)
+        if match.name is None:
+            break
+        if match.certain and name not in names.values():
+            names[number] = name
+        else:
+            candidates[number] = name
+    return names, candidates
 
 
 def _speaker_of(segment: Segment, diarization: Diarization) -> int:
