@@ -10,6 +10,7 @@ import rumps
 from cribe.config import Config
 from cribe.pipeline import process
 from cribe.recorder import start_recording
+from cribe.recordings import LeftOver, unfinished_recordings
 from cribe.session import Session, State
 from cribe.speakers import make_speaker_model
 from cribe.transcriber import WhisperCpp
@@ -57,9 +58,13 @@ def make_session(config: Config) -> Session:
 
 
 class CribeApp(rumps.App):  # type: ignore[misc]
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, config: Config) -> None:
         super().__init__(_IDLE_TITLE, quit_button=None)
         self.session = session
+        self.config = config
+        self.left_over: list[LeftOver] = []
+        self.asked_about_left_over = False
+        self.retry = rumps.MenuItem("No unfinished recordings")
         self.toggle = rumps.MenuItem(_START, callback=self.on_toggle)
         self.status = rumps.MenuItem("Ready")
         self.open_last = rumps.MenuItem("Open last transcript")
@@ -68,6 +73,7 @@ class CribeApp(rumps.App):  # type: ignore[misc]
             self.status,
             None,
             self.open_last,
+            self.retry,
             None,
             rumps.MenuItem("Quit Cribe", callback=self.on_quit),
         ]
@@ -84,6 +90,11 @@ class CribeApp(rumps.App):  # type: ignore[misc]
     def on_open_last(self, _: object) -> None:
         if self.session.last_transcript:
             subprocess.run(["open", str(self.session.last_transcript)])
+
+    def on_retry(self, _: object) -> None:
+        if self.left_over:
+            self.session.process_existing(self.left_over[0].folder)
+            self.refresh(None)
 
     def on_quit(self, _: object) -> None:
         self.session.shutdown()
@@ -114,6 +125,21 @@ class CribeApp(rumps.App):  # type: ignore[misc]
         self.toggle.set_callback(self.on_toggle if can_toggle else None)
         self.open_last.set_callback(self.on_open_last if session.last_transcript else None)
 
+        # Recordings a crash or a failed transcription left behind.
+        self.left_over = unfinished_recordings(self.config) if state is State.IDLE else []
+        if self.left_over:
+            self.retry.title = f"Process: {self.left_over[0].label}"
+            self.retry.set_callback(self.on_retry)
+        else:
+            self.retry.title = "No unfinished recordings"
+            self.retry.set_callback(None)
+        if not self.asked_about_left_over:
+            self.asked_about_left_over = True  # asked at launch only; the menu item stays
+            if self.left_over:
+                question = f"{self.left_over[0].label} - process it?"
+                if rumps.alert(title="Cribe", message=question, ok="Process", cancel="Later") == 1:
+                    self.on_retry(None)
+
         finished = session.take_finished()
         if finished:
             _notify(f"Transcript written: {finished.name}")
@@ -123,4 +149,4 @@ class CribeApp(rumps.App):  # type: ignore[misc]
 
 
 def run(config: Config) -> None:
-    CribeApp(make_session(config)).run()
+    CribeApp(make_session(config), config).run()

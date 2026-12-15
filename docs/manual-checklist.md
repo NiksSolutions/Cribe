@@ -25,3 +25,7 @@ Start it with `.venv/bin/cribe`.
 - [ ] Start a second recording right after: the consent question comes again.
 - [ ] With the whisper model path set to a file that does not exist, Stop ends in an error message and Start works again afterwards.
 - [ ] Quit Cribe during a recording: no `cribe-capture` process is left (`pgrep cribe-capture`). The same after `kill -9` of the app.
+- [ ] Kill the app during a recording (`pkill -9 -f "cribe"`), start it again: it asks "Unfinished recording from ... - process it?". Process writes a transcript of everything up to the last few seconds.
+- [ ] Answer Later instead: the menu keeps an item "Process: Unfinished recording from ...", and it works.
+- [ ] After a failed transcription (wrong model path) the menu offers "Process: Recording from ... (failed)". Fix the path, restart the app, use the item: the transcript is written and the recording folder is gone.
+- [ ] After a normal recording the recording folder is gone; with `keep_audio = true` it stays.

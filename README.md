@@ -29,6 +29,10 @@ Cribe captures your microphone and the system audio as two tracks. Wear headphon
 
 The others on the call appear as `Speaker 1`, `Speaker 2`, ... in order of first appearance. Without the speaker models they are all `Speaker 1` and the transcript carries `warnings: [speakers not separated]`.
 
+### When something goes wrong
+
+The audio of a recording is deleted once its transcript is written (set `keep_audio = true` to keep it) and never before. If Cribe or the Mac crashes, or transcription fails, the recording stays in `recordings_dir`: the app offers to process it at the next launch and in its menu, and `cribe recordings` lists what is left. `cribe-process <folder>` processes any of them by hand.
+
 ### Naming speakers
 
 ```sh
@@ -65,5 +69,6 @@ ask_threshold = 0.4                             # below this a voice counts as u
 voices_dir = "~/Library/Application Support/Cribe/voices"
 language = "auto"                               # or "de", "en"
 whisper_cli = "whisper-cli"
+keep_audio = false                              # true: keep the audio after transcription
 recordings_dir = "~/Library/Application Support/Cribe/recordings"   # audio while it is needed
 ```

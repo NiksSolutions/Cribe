@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from cribe.config import Config
-from cribe.pipeline import SESSION_FILE
+from cribe.recordings import SESSION_FILE
 
 # Exit codes of cribe-capture that mean a permission is missing.
 _PERMISSIONS = {3: "system audio", 4: "microphone"}

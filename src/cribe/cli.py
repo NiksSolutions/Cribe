@@ -8,6 +8,7 @@ from pathlib import Path
 from cribe.config import DEFAULT_CONFIG_PATH, Config, ConfigError, load_config
 from cribe.pipeline import RecordingError, process
 from cribe.recorder import CaptureError, Recording, start_recording
+from cribe.recordings import unfinished_recordings
 from cribe.speakers import SpeakerError, SpeakerModel, make_speaker_model
 from cribe.transcriber import Transcriber, TranscriberError, WhisperCpp
 from cribe.voices import name_speaker, open_library
@@ -72,6 +73,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     name.add_argument("transcript", type=Path)
     name.add_argument("label", help='the speaker as written in the transcript, e.g. "Speaker 2"')
     name.add_argument("name", help="the person's name")
+    commands.add_parser("recordings", help="list recordings that have no transcript yet")
     voices = commands.add_parser("voices", help="list the people whose voice Cribe knows")
     voices.add_argument("--forget", metavar="NAME", help="delete this person's voice")
     args = parser.parse_args(argv)
@@ -92,6 +94,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (ValueError, OSError) as error:
             print(f"cribe: {error}", file=sys.stderr)
             return 1
+        return 0
+    if args.command == "recordings":
+        for left in unfinished_recordings(config):
+            print(f"{left.label}: {left.folder}")
+            if left.error:
+                print(f"  {left.error}")
         return 0
     if args.command == "voices":
         library = open_library(config)

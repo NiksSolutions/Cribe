@@ -9,14 +9,18 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from cribe.config import Config
+from cribe.recordings import (
+    MIC_TRACK,
+    SESSION_FILE,
+    SYSTEM_TRACK,
+    mark_failed,
+    mark_transcribed,
+    repair_wav,
+)
 from cribe.speakers import Diarization, SpeakerModel
 from cribe.transcriber import Segment, Transcriber
 from cribe.transcript import Transcript, Turn, render
 from cribe.voices import VoiceLibrary, save_pending
-
-MIC_TRACK = "mic.wav"
-SYSTEM_TRACK = "system.wav"
-SESSION_FILE = "session.json"
 
 # Whisper writes sounds as "[BLANK_AUDIO]", "(Musik)", "*Applaus*": not speech.
 _NON_SPEECH = re.compile(r"^(\[.*\]|\(.*\)|\*.*\*)$")
@@ -43,12 +47,23 @@ def process(
     voices: VoiceLibrary | None = None,
     on_progress: Callable[[str], None] = lambda step: None,
 ) -> Path:
-    """Transcribe both tracks and write the transcript; returns its path."""
-    result = transcribe_recording(recording, config, transcriber, speakers, voices, on_progress)
-    config.output_dir.mkdir(parents=True, exist_ok=True)
-    path = config.output_dir / result.transcript.file_name
-    path.write_text(render(result.transcript), encoding="utf-8")
-    save_pending(config, path, result.fingerprints, result.uncertain)
+    """Transcribe both tracks and write the transcript; returns its path.
+
+    For a recording in the recordings folder: afterwards its audio is deleted
+    (unless `keep_audio` is set); if anything fails, the audio stays and the
+    error is noted with it.
+    """
+    try:
+        result = transcribe_recording(recording, config, transcriber, speakers, voices, on_progress)
+        config.output_dir.mkdir(parents=True, exist_ok=True)
+        path = config.output_dir / result.transcript.file_name
+        path.write_text(render(result.transcript), encoding="utf-8")
+        save_pending(config, path, result.fingerprints, result.uncertain)
+    except Exception as error:
+        if recording.is_dir():
+            mark_failed(recording, config, str(error))
+        raise
+    mark_transcribed(recording, config, path)
     return path
 
 
@@ -69,6 +84,7 @@ def transcribe_recording(
     for track in (mic, system):
         if not track.exists():
             raise RecordingError(f"{recording}: missing {track.name}")
+        repair_wav(track)
 
     on_progress("Transcribing your track (1 of 3)")
     mic_result = transcriber.transcribe(mic)

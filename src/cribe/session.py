@@ -80,6 +80,20 @@ class Session:
         self.progress = "Stopping"
         self._run(lambda: self._finish(recording))
 
+    def process_existing(self, folder: Path) -> bool:
+        """Write the transcript of a recording left over from a crash or a failure."""
+        with self._lock:
+            if self.state is not State.IDLE:
+                return False
+            self.state = State.PROCESSING
+
+        class Stopped:
+            def stop(self) -> Path:
+                return folder
+
+        self._run(lambda: self._finish(Stopped()))
+        return True
+
     def _finish(self, recording: _Recording) -> None:
         try:
             folder = recording.stop()

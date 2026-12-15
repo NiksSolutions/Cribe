@@ -18,3 +18,10 @@ If Cribe or the Mac dies during a recording, the next launch offers to process w
 
 ## Notes
 Delete-by-default is an open question in the PRD; keep it a single config value.
+
+## Blocked
+The logic is written and tested: a cut-off recording is repaired and transcribed, a failed one keeps its audio and its error, audio is deleted only after the transcript exists (or kept with `keep_audio`), `cribe recordings` lists what is left. The two places the app shows this, the question at launch and the "Process: ..." menu item, have not been looked at by a person; they are on `docs/manual-checklist.md`. It also inherits 003: that a killed helper really leaves usable audio on disk is only tested with files cut off by hand.
+
+Worth knowing:
+- Audio is deleted only for folders directly inside `recordings_dir`. `cribe-process` on any other folder never deletes anything.
+- A recording that `cribe record` is making in a terminal looks unfinished to the app while it runs. Do not use both at once.

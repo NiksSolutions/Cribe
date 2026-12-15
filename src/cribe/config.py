@@ -56,6 +56,8 @@ class Config:
     whisper_cli: str = "whisper-cli"
     # Folder the audio of each recording is kept in while it is needed.
     recordings_dir: Path = field(default_factory=lambda: _SUPPORT / "recordings")
+    # Keep the audio after its transcript was written (it is deleted otherwise).
+    keep_audio: bool = False
     # The cribe-capture binary; capture/build.sh puts it next to the package.
     capture_helper: Path = field(
         default_factory=lambda: Path(__file__).parent / "bin" / "cribe-capture"
@@ -78,11 +80,13 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> Config:
         kind = kinds[key]
         if issubclass(kind, Path) and isinstance(value, str):
             values[key] = Path(value).expanduser()
+        elif kind is bool and isinstance(value, bool):
+            values[key] = value
         elif kind is float and isinstance(value, int | float) and not isinstance(value, bool):
             values[key] = float(value)
         elif kind is str and isinstance(value, str):
             values[key] = value
         else:
-            wanted = "a number" if kind is float else "a string"
+            wanted = {float: "a number", bool: "true or false"}.get(kind, "a string")
             raise ConfigError(f"{path}: setting '{key}' must be {wanted}")
     return replace(Config(), **values)  # type: ignore[arg-type]
