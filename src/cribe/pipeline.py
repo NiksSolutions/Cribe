@@ -3,10 +3,12 @@
 import json
 import re
 import wave
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from cribe.config import Config
+from cribe.speakers import Diarization, SpeakerModel
 from cribe.transcriber import Segment, Transcriber
 from cribe.transcript import Transcript, Turn, render
 
@@ -22,16 +24,37 @@ class RecordingError(Exception):
     pass
 
 
-def process(recording: Path, config: Config, transcriber: Transcriber) -> Path:
+@dataclass(frozen=True)
+class PipelineResult:
+    transcript: Transcript
+    # Voice fingerprint of each numbered speaker, by its label in the transcript.
+    fingerprints: dict[str, list[float]]
+
+
+def process(
+    recording: Path,
+    config: Config,
+    transcriber: Transcriber,
+    speakers: SpeakerModel | None = None,
+) -> Path:
     """Transcribe both tracks and write the transcript; returns its path."""
-    transcript = transcribe_recording(recording, config, transcriber)
+    transcript = transcribe_recording(recording, config, transcriber, speakers).transcript
     config.output_dir.mkdir(parents=True, exist_ok=True)
     path = config.output_dir / transcript.file_name
     path.write_text(render(transcript), encoding="utf-8")
     return path
 
 
-def transcribe_recording(recording: Path, config: Config, transcriber: Transcriber) -> Transcript:
+def transcribe_recording(
+    recording: Path,
+    config: Config,
+    transcriber: Transcriber,
+    speakers: SpeakerModel | None = None,
+) -> PipelineResult:
+    """The mic track is the user; the system track is split into numbered speakers.
+
+    Without a speaker model everyone on the system track is `Speaker 1`.
+    """
     mic, system = recording / MIC_TRACK, recording / SYSTEM_TRACK
     for track in (mic, system):
         if not track.exists():
@@ -39,9 +62,27 @@ def transcribe_recording(recording: Path, config: Config, transcriber: Transcrib
 
     mic_result = transcriber.transcribe(mic)
     system_result = transcriber.transcribe(system)
+    system_segments = [s for s in system_result.segments if _is_speech(s)]
 
+    warnings: list[str] = []
+    fingerprints: dict[str, list[float]] = {}
     labelled = [(s, config.user_name) for s in mic_result.segments]
-    labelled += [(s, "Speaker 1") for s in system_result.segments]
+    if speakers is None or not system_segments:
+        labelled += [(s, "Speaker 1") for s in system_segments]
+        if system_segments:
+            warnings.append("speakers not separated")
+    else:
+        diarization = speakers.diarize(system)
+        labels: dict[int, str] = {}
+        for segment in sorted(system_segments, key=lambda s: s.start):
+            number = _speaker_of(segment, diarization)
+            label = labels.setdefault(number, f"Speaker {len(labels) + 1}")
+            labelled.append((segment, label))
+        fingerprints = {
+            label: diarization.fingerprints[number]
+            for number, label in labels.items()
+            if number in diarization.fingerprints
+        }
     turns = _merge_turns(labelled)
 
     languages = list(dict.fromkeys(
@@ -52,7 +93,28 @@ def transcribe_recording(recording: Path, config: Config, transcriber: Transcrib
 
     duration = timedelta(seconds=audio_seconds(recording))
     start = _start_time(recording, mic, duration)
-    return Transcript(start=start, end=start + duration, languages=languages, turns=turns)
+    transcript = Transcript(
+        start=start, end=start + duration, languages=languages, turns=turns, warnings=warnings
+    )
+    return PipelineResult(transcript, fingerprints)
+
+
+def _speaker_of(segment: Segment, diarization: Diarization) -> int:
+    """Who talks most during the segment; if nobody does, who talks nearest to it."""
+    if not diarization.spans:
+        return 0
+    overlap: dict[int, float] = {}
+    for span in diarization.spans:
+        shared = min(segment.end, span.end) - max(segment.start, span.start)
+        if shared > 0:
+            overlap[span.speaker] = overlap.get(span.speaker, 0.0) + shared
+    if overlap:
+        return max(overlap, key=lambda speaker: overlap[speaker])
+    nearest = min(
+        diarization.spans,
+        key=lambda span: max(span.start - segment.end, segment.start - span.end),
+    )
+    return nearest.speaker
 
 
 def audio_seconds(recording: Path) -> float:

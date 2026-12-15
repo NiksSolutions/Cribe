@@ -2,7 +2,7 @@
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 FORMAT_VERSION = 1
@@ -21,6 +21,7 @@ class Transcript:
     end: datetime
     languages: list[str]
     turns: list[Turn]
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def speakers(self) -> list[str]:
@@ -51,6 +52,7 @@ def render(transcript: Transcript) -> str:
         # A JSON string is a valid YAML double-quoted string.
         *(f"  - {json.dumps(name, ensure_ascii=False)}" for name in transcript.speakers),
         "title:",
+        *([f"warnings: [{', '.join(transcript.warnings)}]"] if transcript.warnings else []),
         "---",
     ]
     for turn in transcript.turns:
@@ -74,7 +76,10 @@ def parse(text: str) -> Transcript:
     end = datetime.fromisoformat(f"{fields['date']}T{fields['end']}")
     if end < start:  # the meeting ran past midnight
         end += timedelta(days=1)
-    languages = [code.strip() for code in fields.get("languages", "").strip("[]").split(",")]
+
+    def listed(key: str) -> list[str]:
+        items = (item.strip() for item in fields.get(key, "").strip("[]").split(","))
+        return [item for item in items if item]
 
     turns: list[Turn] = []
     for paragraph in re.split(r"\n\s*\n", body.strip()):
@@ -85,4 +90,4 @@ def parse(text: str) -> Transcript:
         hours, minutes, seconds, speaker, said = match.groups()
         at = int(hours) * 3600 + int(minutes) * 60 + int(seconds)
         turns.append(Turn(at, speaker, " ".join([said, *(line.strip() for line in rest)]).strip()))
-    return Transcript(start, end, [code for code in languages if code], turns)
+    return Transcript(start, end, listed("languages"), turns, listed("warnings"))

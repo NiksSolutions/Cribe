@@ -103,6 +103,7 @@ def test_cli_prints_a_table_and_writes_json(
         return fake()
 
     monkeypatch.setattr(benchmark, "make_transcriber", make)
+    monkeypatch.setattr(benchmark, "make_speaker_model", lambda config: None)
     out = tmp_path / "run.json"
     code = benchmark.main(
         [str(references), "--json", str(out), "--config", str(tmp_path / "none.toml"),

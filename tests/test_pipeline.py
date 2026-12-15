@@ -51,6 +51,7 @@ def test_frontmatter(recording: Path, tmp_path: Path) -> None:
         '  - "Kim Muster"\n'
         '  - "Speaker 1"\n'
         "title:\n"
+        "warnings: [speakers not separated]\n"
     )
 
 

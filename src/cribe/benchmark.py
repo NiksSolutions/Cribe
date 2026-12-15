@@ -18,6 +18,7 @@ from typing import Any
 
 from cribe.config import DEFAULT_CONFIG_PATH, Config, ConfigError, load_config
 from cribe.pipeline import RecordingError, audio_seconds, transcribe_recording
+from cribe.speakers import SpeakerError, SpeakerModel, make_speaker_model
 from cribe.transcriber import Transcriber, TranscriberError, WhisperCpp
 from cribe.transcript import Turn, parse
 
@@ -97,7 +98,12 @@ def speaker_error(reference: list[Turn], hypothesis: list[Turn]) -> float:
     return wrong / len(pairs)
 
 
-def run_benchmark(references: Path, config: Config, transcriber: Transcriber) -> dict[str, Any]:
+def run_benchmark(
+    references: Path,
+    config: Config,
+    transcriber: Transcriber,
+    speakers: SpeakerModel | None = None,
+) -> dict[str, Any]:
     folders = sorted(f for f in references.iterdir() if (f / REFERENCE_FILE).exists())
     if not folders:
         raise RecordingError(f"{references}: no folder with a {REFERENCE_FILE}")
@@ -106,7 +112,7 @@ def run_benchmark(references: Path, config: Config, transcriber: Transcriber) ->
     for folder in folders:
         reference = parse((folder / REFERENCE_FILE).read_text(encoding="utf-8"))
         began = time.perf_counter()
-        output = transcribe_recording(folder, config, transcriber)
+        output = transcribe_recording(folder, config, transcriber, speakers).transcript
         took = time.perf_counter() - began
         minutes = audio_seconds(folder) / 60
         clips.append(
@@ -131,6 +137,10 @@ def run_benchmark(references: Path, config: Config, transcriber: Transcriber) ->
             "model_path": str(config.model_path),
             "language": config.language,
             "whisper_cli": config.whisper_cli,
+            "vad_model_path": str(config.vad_model_path),
+            "embedding_model_path": str(config.embedding_model_path),
+            "speaker_threshold": config.speaker_threshold,
+            "speakers_separated": speakers is not None,
         },
         "clips": clips,
         "by_language": {
@@ -187,7 +197,10 @@ def format_table(result: dict[str, Any]) -> str:
 
 def make_transcriber(config: Config) -> Transcriber:
     return WhisperCpp(
-        model_path=config.model_path, cli=config.whisper_cli, language=config.language
+        model_path=config.model_path,
+        cli=config.whisper_cli,
+        language=config.language,
+        vad_model_path=config.vad_model_path,
     )
 
 
@@ -204,6 +217,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--model", type=Path, help="whisper model to use instead of the config's")
     parser.add_argument("--language", help="language setting to use instead of the config's")
     parser.add_argument("--whisper-cli", help="whisper-cli to use instead of the config's")
+    parser.add_argument("--embedding-model", type=Path, help="speaker embedding model to use")
+    parser.add_argument("--speaker-threshold", type=float, help="speaker clustering threshold")
     parser.add_argument("--user-name", help="name of the mic track's speaker in the references")
     args = parser.parse_args(argv)
 
@@ -221,11 +236,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             "model_path": args.model,
             "language": args.language,
             "whisper_cli": args.whisper_cli,
+            "embedding_model_path": args.embedding_model,
+            "speaker_threshold": args.speaker_threshold,
             "user_name": args.user_name,
         }
         config = replace(config, **{k: v for k, v in overrides.items() if v is not None})
-        result = run_benchmark(args.references, config, make_transcriber(config))
-    except (ConfigError, RecordingError, TranscriberError) as error:
+        result = run_benchmark(
+            args.references, config, make_transcriber(config), make_speaker_model(config)
+        )
+    except (ConfigError, RecordingError, TranscriberError, SpeakerError) as error:
         print(f"cribe-benchmark: {error}", file=sys.stderr)
         return 1
 

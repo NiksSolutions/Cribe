@@ -6,9 +6,8 @@ from pathlib import Path
 
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "cribe" / "config.toml"
 
-_PATH_SETTINGS = {"output_dir", "model_path", "recordings_dir", "capture_helper"}
-
 _SUPPORT = Path.home() / "Library" / "Application Support" / "Cribe"
+_MODELS = _SUPPORT / "models"
 
 
 class ConfigError(Exception):
@@ -34,6 +33,17 @@ class Config:
             / "ggml-large-v3-turbo.bin"
         )
     )
+    # Voice activity detection model for whisper.cpp; gives turns their true start time.
+    vad_model_path: Path = field(default_factory=lambda: _MODELS / "ggml-silero-v5.1.2.bin")
+    # Speaker separation models (sherpa-onnx): who speaks when, and voice fingerprints.
+    segmentation_model_path: Path = field(
+        default_factory=lambda: _MODELS / "segmentation-pyannote-3-0.onnx"
+    )
+    embedding_model_path: Path = field(
+        default_factory=lambda: _MODELS / "3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx"
+    )
+    # Voices closer than this count as one person: higher means fewer speakers.
+    speaker_threshold: float = 0.5
     # Spoken language as a whisper code ("de", "en"), or "auto" to detect it.
     language: str = "auto"
     # Name or path of the whisper.cpp command line tool.
@@ -54,12 +64,19 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> Config:
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{path}: {error}") from error
 
-    known = {f.name for f in fields(Config)}
+    kinds = {f.name: type(getattr(Config(), f.name)) for f in fields(Config)}
     values: dict[str, object] = {}
     for key, value in raw.items():
-        if key not in known:
+        if key not in kinds:
             raise ConfigError(f"{path}: unknown setting '{key}'")
-        if not isinstance(value, str):
-            raise ConfigError(f"{path}: setting '{key}' must be a string")
-        values[key] = Path(value).expanduser() if key in _PATH_SETTINGS else value
+        kind = kinds[key]
+        if issubclass(kind, Path) and isinstance(value, str):
+            values[key] = Path(value).expanduser()
+        elif kind is float and isinstance(value, int | float) and not isinstance(value, bool):
+            values[key] = float(value)
+        elif kind is str and isinstance(value, str):
+            values[key] = value
+        else:
+            wanted = "a number" if kind is float else "a string"
+            raise ConfigError(f"{path}: setting '{key}' must be {wanted}")
     return replace(Config(), **values)  # type: ignore[arg-type]

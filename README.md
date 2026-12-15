@@ -10,6 +10,7 @@ Needs Python 3.13 and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`b
 
 ```sh
 make setup     # virtual environment in .venv
+make models    # download the voice activity and speaker models (about 35 MB)
 make capture   # build the recording helper (needs the Swift compiler: xcode-select --install)
 make check     # linter, type check, tests
 ```
@@ -22,6 +23,8 @@ make check     # linter, type check, tests
 ```
 
 `cribe record` captures your microphone and the system audio as two tracks. Wear headphones: on speakers the others end up on your track too. The first run asks for two permissions, microphone and "Screen & System Audio Recording" (macOS has no narrower permission for system audio; Cribe does not keep any picture).
+
+The others on the call appear as `Speaker 1`, `Speaker 2`, ... in order of first appearance. Without the speaker models they are all `Speaker 1` and the transcript carries `warnings: [speakers not separated]`.
 
 A recording folder holds `mic.wav` (you) and `system.wav` (everyone else). The transcript is written as `<output_dir>/<YYYY-MM-DD HHMM>.md` and its path is printed.
 
@@ -43,6 +46,7 @@ Each reference is a folder with `mic.wav`, `system.wav` and `reference.md`: the 
 output_dir = "~/Documents/Cribe/transcripts"   # where transcripts go
 user_name = "Me"                                # your name in the transcript
 model_path = "~/Library/Application Support/Cribe/models/ggml-large-v3-turbo.bin"
+speaker_threshold = 0.5                         # higher: fewer speakers are told apart
 language = "auto"                               # or "de", "en"
 whisper_cli = "whisper-cli"
 recordings_dir = "~/Library/Application Support/Cribe/recordings"   # audio while it is needed

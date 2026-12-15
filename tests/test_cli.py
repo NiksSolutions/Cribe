@@ -29,6 +29,7 @@ def test_prints_the_transcript_path(
     config = tmp_path / "config.toml"
     config.write_text(
         f'output_dir = "{tmp_path / "out"}"\nmodel_path = "{model}"\nwhisper_cli = "{fake}"\n'
+        f'segmentation_model_path = "{tmp_path / "no-model.onnx"}"\n'
     )
     code = cli.process_main([str(recording), "--config", str(config)])
     assert code == 0

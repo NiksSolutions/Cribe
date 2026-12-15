@@ -1,4 +1,4 @@
-.PHONY: setup check test capture
+.PHONY: setup check test capture models
 
 # uv works too (`uv sync`); plain venv + pip needs nothing installed besides Python 3.13.
 setup:
@@ -8,6 +8,18 @@ setup:
 # The native helper that records microphone and system audio.
 capture:
 	./capture/build.sh
+
+# Voice activity and speaker models (about 35 MB), into Cribe's default model folder.
+MODELS = $(HOME)/Library/Application Support/Cribe/models
+SHERPA = https://github.com/k2-fsa/sherpa-onnx/releases/download
+models:
+	mkdir -p "$(MODELS)"
+	cd "$(MODELS)" && curl -fsSL -O $(SHERPA)/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 \
+		&& tar xf sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 \
+		&& mv sherpa-onnx-pyannote-segmentation-3-0/model.onnx segmentation-pyannote-3-0.onnx \
+		&& rm -rf sherpa-onnx-pyannote-segmentation-3-0 sherpa-onnx-pyannote-segmentation-3-0.tar.bz2
+	cd "$(MODELS)" && curl -fsSL -O $(SHERPA)/speaker-recongition-models/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx
+	cd "$(MODELS)" && curl -fsSL -O https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin
 
 check:
 	.venv/bin/ruff check .

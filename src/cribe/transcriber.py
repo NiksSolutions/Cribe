@@ -36,6 +36,9 @@ class WhisperCpp:
     model_path: Path
     cli: str = "whisper-cli"
     language: str = "auto"
+    # With a voice activity model, silence is cut out before transcription. Without
+    # it whisper starts a turn at the end of the previous one, however long the pause.
+    vad_model_path: Path | None = None
 
     def transcribe(self, audio: Path) -> TrackTranscript:
         if not self.model_path.exists():
@@ -54,6 +57,8 @@ class WhisperCpp:
                 "-of", str(out),
                 "-np",
             ]  # fmt: skip
+            if self.vad_model_path and self.vad_model_path.exists():
+                command += ["--vad", "-vm", str(self.vad_model_path)]
             try:
                 done = subprocess.run(command, capture_output=True, text=True)
             except FileNotFoundError as error:
