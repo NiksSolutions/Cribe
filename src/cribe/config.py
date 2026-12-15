@@ -6,7 +6,9 @@ from pathlib import Path
 
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "cribe" / "config.toml"
 
-_PATH_SETTINGS = {"output_dir", "model_path"}
+_PATH_SETTINGS = {"output_dir", "model_path", "recordings_dir", "capture_helper"}
+
+_SUPPORT = Path.home() / "Library" / "Application Support" / "Cribe"
 
 
 class ConfigError(Exception):
@@ -36,6 +38,12 @@ class Config:
     language: str = "auto"
     # Name or path of the whisper.cpp command line tool.
     whisper_cli: str = "whisper-cli"
+    # Folder the audio of each recording is kept in while it is needed.
+    recordings_dir: Path = field(default_factory=lambda: _SUPPORT / "recordings")
+    # The cribe-capture binary; capture/build.sh puts it next to the package.
+    capture_helper: Path = field(
+        default_factory=lambda: Path(__file__).parent / "bin" / "cribe-capture"
+    )
 
 
 def load_config(path: Path = DEFAULT_CONFIG_PATH) -> Config:

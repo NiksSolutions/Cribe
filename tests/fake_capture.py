@@ -1,0 +1,41 @@
+"""Stands in for cribe-capture in the tests. FAKE_CAPTURE picks the behaviour."""
+
+import json
+import os
+import signal
+import sys
+import wave
+from pathlib import Path
+
+mode = os.environ.get("FAKE_CAPTURE", "ok")
+out = Path(sys.argv[sys.argv.index("--out") + 1])
+
+if mode == "no-microphone":
+    print("cribe-capture: microphone permission is missing", file=sys.stderr)
+    sys.exit(4)
+if mode == "no-system-audio":
+    print("cribe-capture: screen and system audio recording permission is missing", file=sys.stderr)
+    sys.exit(3)
+
+for name in ("mic.wav", "system.wav"):
+    with wave.open(str(out / name), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(100)
+        w.writeframes(b"\x00\x00" * 300)
+
+
+def stop(*_: object) -> None:
+    (out / "stopped-by").write_text("signal")
+    print(json.dumps({"event": "stopped"}), flush=True)
+    sys.exit(0)
+
+
+signal.signal(signal.SIGINT, stop)
+signal.signal(signal.SIGTERM, stop)
+if mode == "asks-first":
+    print(json.dumps({"event": "waiting", "for": "microphone permission"}), flush=True)
+print(json.dumps({"event": "started", "time": "2026-12-15T13:00:00Z"}), flush=True)
+if mode == "dies":
+    sys.exit(1)
+signal.pause()

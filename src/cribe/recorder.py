@@ -1,0 +1,108 @@
+"""Starts and stops the capture helper; one folder per recording."""
+
+import json
+import shutil
+import signal
+import subprocess
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+
+from cribe.config import Config
+from cribe.pipeline import SESSION_FILE
+
+# Exit codes of cribe-capture that mean a permission is missing.
+_PERMISSIONS = {3: "system audio", 4: "microphone"}
+_STOP_TIMEOUT = 10.0  # seconds the helper gets to close its files
+
+
+class CaptureError(Exception):
+    def __init__(self, message: str, missing_permission: str | None = None) -> None:
+        super().__init__(message)
+        self.missing_permission = missing_permission
+
+
+class Recording:
+    """A capture in progress."""
+
+    def __init__(self, folder: Path, helper: subprocess.Popen[str]) -> None:
+        self.folder = folder
+        self._helper = helper
+
+    @property
+    def running(self) -> bool:
+        return self._helper.poll() is None
+
+    def wait(self, timeout: float | None = None) -> None:
+        """Block until the helper ends by itself (or the timeout passes)."""
+        try:
+            self._helper.wait(timeout)
+        except subprocess.TimeoutExpired:
+            pass
+
+    def stop(self) -> Path:
+        """End the capture and return the recording folder."""
+        if self.running:
+            self._helper.send_signal(signal.SIGINT)
+            try:
+                self._helper.wait(_STOP_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                self._helper.kill()
+                self._helper.wait()
+        return self.folder
+
+
+def start_recording(
+    config: Config,
+    now: Callable[[], datetime] = datetime.now,
+    on_waiting: Callable[[str], None] = lambda reason: None,
+) -> Recording:
+    """Start capturing; returns once audio is being recorded.
+
+    `on_waiting` is told what the helper waits for, such as a permission the
+    user is being asked for.
+    """
+    helper = config.capture_helper
+    if not helper.exists():
+        raise CaptureError(f"capture helper not found at {helper}; build it with capture/build.sh")
+
+    folder = _new_folder(config.recordings_dir, now())
+    process = subprocess.Popen(
+        [str(helper), "--out", str(folder)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert process.stdout and process.stderr
+    for line in process.stdout:
+        event = json.loads(line)
+        if event["event"] == "waiting":
+            on_waiting(event["for"])
+        elif event["event"] == "started":
+            break
+    else:
+        # The helper ended without ever recording.
+        code = process.wait()
+        message = process.stderr.read().strip().removeprefix("cribe-capture: ")
+        shutil.rmtree(folder)
+        raise CaptureError(
+            message or f"capture helper exited with code {code}", _PERMISSIONS.get(code)
+        )
+
+    # The start is noted now, not before: a permission question can take minutes.
+    start = now().isoformat(timespec="seconds")
+    (folder / SESSION_FILE).write_text(json.dumps({"start": start}))
+    return Recording(folder, process)
+
+
+def _new_folder(root: Path, started: datetime) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    name = f"{started:%Y-%m-%d %H%M%S}"
+    folder, number = root / name, 1
+    while True:
+        try:
+            folder.mkdir()
+            return folder
+        except FileExistsError:
+            number += 1
+            folder = root / f"{name} ({number})"

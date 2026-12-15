@@ -9,17 +9,21 @@ Design: `backlog/prds/cribe-v1.md`. Work in progress: `backlog/issues/`.
 Needs Python 3.13 and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`brew install whisper-cpp`) with a ggml model.
 
 ```sh
-make setup   # virtual environment in .venv
-make check   # linter, type check, tests
+make setup     # virtual environment in .venv
+make capture   # build the recording helper (needs the Swift compiler: xcode-select --install)
+make check     # linter, type check, tests
 ```
 
 ## Use
 
 ```sh
-.venv/bin/cribe-process <recording folder>
+.venv/bin/cribe record                      # record until Ctrl-C, then transcribe
+.venv/bin/cribe-process <recording folder>  # transcribe a recording again
 ```
 
-The folder holds `mic.wav` (you) and `system.wav` (everyone else). The transcript is written as `<output_dir>/<YYYY-MM-DD HHMM>.md` and its path is printed.
+`cribe record` captures your microphone and the system audio as two tracks. Wear headphones: on speakers the others end up on your track too. The first run asks for two permissions, microphone and "Screen & System Audio Recording" (macOS has no narrower permission for system audio; Cribe does not keep any picture).
+
+A recording folder holds `mic.wav` (you) and `system.wav` (everyone else). The transcript is written as `<output_dir>/<YYYY-MM-DD HHMM>.md` and its path is printed.
 
 ## Benchmark
 
@@ -41,4 +45,5 @@ user_name = "Me"                                # your name in the transcript
 model_path = "~/Library/Application Support/Cribe/models/ggml-large-v3-turbo.bin"
 language = "auto"                               # or "de", "en"
 whisper_cli = "whisper-cli"
+recordings_dir = "~/Library/Application Support/Cribe/recordings"   # audio while it is needed
 ```
