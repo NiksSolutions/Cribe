@@ -53,7 +53,9 @@
   #record .state { display: flex; align-items: center; gap: 8px; font-weight: 600; min-height: 22px; }
   #record .detail { min-height: 18px; margin: 2px 0 10px; }
   #record button { width: 100%; padding: 7px 12px; }
-  #record #leftover { margin-top: 8px; text-align: left; width: auto; }
+  #record #leftover, #record #leftover-delete { margin-top: 8px; text-align: left; width: auto; display: block; }
+  #record #leftover-delete { color: var(--soft); margin-top: 3px; }
+  #record [hidden] { display: none !important; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--soft); flex: none; }
   .dot.recording { background: var(--red); animation: pulse 1.4s ease-in-out infinite; }
   .dot.busy { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
@@ -132,6 +134,7 @@
     <div class="detail soft small" id="detail"></div>
     <button id="toggle" class="primary" disabled>Start recording</button>
     <button id="leftover" class="plain small" hidden></button>
+    <button id="leftover-delete" class="plain small" hidden>Delete it instead</button>
     <div id="record-notice" class="soft small" hidden></div>
     <div id="record-error" class="error small" role="alert" hidden></div>
   </section>
@@ -190,6 +193,7 @@ function showStatus(status) {
   toggle.textContent = "Start recording";
   toggle.disabled = true;
   left.hidden = true;
+  $("leftover-delete").hidden = true;
   const failure = $("record-error");
   failure.hidden = !(status.app_running && status.error && status.state !== "recording");
   failure.textContent = status.error || "";
@@ -224,6 +228,7 @@ function showStatus(status) {
     if (status.left_over && status.left_over.length) {
       left.hidden = false;
       left.textContent = `Process: ${status.left_over[0]}`;
+      $("leftover-delete").hidden = false;
     }
   }
 }
@@ -278,6 +283,10 @@ $("toggle").addEventListener("click", async () => {
   }
 });
 $("leftover").addEventListener("click", async () => showStatus(lastStatus = await api.process_left_over()));
+$("leftover-delete").addEventListener("click", async () => {
+  const sure = await ask(`Delete "${lastStatus.left_over[0]}"? It has no transcript: what was said is gone for good.`, "Delete");
+  if (sure) showStatus(lastStatus = await api.discard_left_over());
+});
 
 // --- navigation
 

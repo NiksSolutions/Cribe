@@ -258,3 +258,39 @@ def test_a_stored_voice_can_be_renamed(api: WindowApi, config: Config) -> None:
     assert open_library(config).match(ANNA).name == "Anna Maier"
     assert "already" in api.rename_voice("Anna Maier", "Ben Roth")["error"]
     assert "no voice" in api.rename_voice("Nobody", "X")["error"]
+
+
+def test_voice_clips_expire_but_the_speaker_can_still_be_named(
+    config: Config, tmp_path: Path
+) -> None:
+    import os
+    import time
+
+    from cribe.voices import expire_clips
+
+    path = meeting(tmp_path, config)
+    old = time.time() - 31 * 86400
+    os.utime(clip_file(config, path, "Speaker 1"), (old, old))
+    assert expire_clips(config) == 1
+    api = WindowApi(config, tmp_path / "config.toml", control_socket=tmp_path / "no.sock")
+    shown = {s["label"]: s["has_clip"] for s in api.meeting(path.name)["unnamed_speakers"]}
+    assert shown == {"Speaker 1": False, "Speaker 2": True}
+    assert api.name_speaker(path.name, "Speaker 1", "Anna Meier")["speakers"][1] == "Anna Meier"
+
+    from dataclasses import replace
+
+    os.utime(clip_file(config, path, "Speaker 2"), (old, old))
+    assert expire_clips(replace(config, clip_days=0)) == 0  # 0: never
+
+
+def test_opening_the_window_clears_out_expired_clips(config: Config, tmp_path: Path) -> None:
+    import os
+    import time
+
+    path = meeting(tmp_path, config)
+    old = time.time() - 40 * 86400
+    for label in ("Speaker 1", "Speaker 2"):
+        os.utime(clip_file(config, path, label), (old, old))
+    WindowApi(config, tmp_path / "config.toml", control_socket=tmp_path / "no.sock")
+    assert not list((config.voices_dir / "pending").rglob("*.wav"))
+    assert not (config.voices_dir / "pending" / path.stem).exists()

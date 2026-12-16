@@ -8,11 +8,13 @@ from typing import Any
 
 from cribe.config import SETTING_HELP, Config, ConfigError, load_config, save_config
 from cribe.control import CONTROL_SOCKET, send
+from cribe.recordings import discard, unfinished_recordings
 from cribe.setup_check import Setup
 from cribe.transcript import Transcript, parse
 from cribe.voices import (
     clip_file,
     dismiss_pending,
+    expire_clips,
     load_pending,
     name_speaker,
     open_library,
@@ -38,6 +40,7 @@ class WindowApi:
         self._config_path = config_path
         self._control_socket = control_socket
         self._setup = setup or Setup(config)
+        expire_clips(config)
 
     # --- meetings
 
@@ -250,3 +253,17 @@ class WindowApi:
 
     def process_left_over(self) -> dict[str, Any]:
         return self._control("retry")
+
+    def discard_left_over(self) -> dict[str, Any]:
+        """Delete the oldest recording that has no transcript, audio and all.
+
+        Only to be called after the user confirmed it. Refused while the app is
+        busy, because it may be working on that very recording.
+        """
+        status = self.status()
+        if status["app_running"] and status["state"] != "idle":
+            return {**status, "error": "Cribe is busy; try again when it is ready."}
+        left = unfinished_recordings(self._config)
+        if left:
+            discard(left[0], self._config)
+        return self.status()

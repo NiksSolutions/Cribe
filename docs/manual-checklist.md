@@ -56,3 +56,4 @@ Open it with "Open Cribe" in the menu bar (or `.venv/bin/cribe window`).
 - [ ] Set `silence_stop_minutes` to 1 in Settings, start a recording, stay silent with nothing playing: after about a minute Cribe stops, notifies you why, and writes the transcript. With a normal call or a video running it keeps recording.
 - [ ] Revoke the microphone permission, press Start: while Cribe waits, the button reads Cancel; Cancel returns to Ready without an error and without a new recording folder.
 - [ ] Record twice within the same minute: the second transcript is named `... (2).md` and the first is untouched.
+- [ ] With an unfinished recording present, "Delete it instead" under the record button asks for confirmation and then removes it; Cancel keeps it.

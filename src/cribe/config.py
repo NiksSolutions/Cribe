@@ -63,6 +63,8 @@ class Config:
     silence_stop_minutes: float = 15.0
     # ... and after this many hours whatever happens; 0: never.
     max_recording_hours: float = 4.0
+    # Voice clips of unnamed speakers are deleted after this many days; 0: never.
+    clip_days: float = 30.0
     # The cribe-capture binary; capture/build.sh puts it next to the package.
     capture_helper: Path = field(
         default_factory=lambda: Path(__file__).parent / "bin" / "cribe-capture"
@@ -77,6 +79,7 @@ SETTING_HELP = {
     "keep_audio": "Keep the audio after its transcript was written. It is deleted otherwise.",
     "silence_stop_minutes": "Stop a recording after this many minutes of silence. 0: never.",
     "max_recording_hours": "Stop a recording after this many hours in any case. 0: never.",
+    "clip_days": "Delete the voice clips of unnamed speakers after this many days. 0: never.",
     "match_threshold": "How similar (0 to 1) a voice must be to a known one to get that name.",
     "ask_threshold": "Below this similarity (0 to 1) a voice counts as unknown.",
     "speaker_threshold": (

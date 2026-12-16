@@ -86,20 +86,40 @@ class SherpaSpeakers:
         return Diarization(spans, fingerprints)
 
 
+_CHUNK_FRAMES = 1 << 20
+
+
 def _read_mono(audio: Path) -> Any:
-    """The track as float samples at 16 kHz."""
+    """The track as float samples at 16 kHz.
+
+    Read piece by piece into one array of 4 bytes per sample (about 230 MB per
+    hour): the model needs the whole track at once, but nothing larger is held.
+    """
     import numpy as np
 
     with wave.open(str(audio), "rb") as track:
         if track.getsampwidth() != 2:
             raise SpeakerError(f"{audio.name}: expected 16 bit audio")
-        rate, channels = track.getframerate(), track.getnchannels()
-        raw = np.frombuffer(track.readframes(track.getnframes()), dtype=np.int16)
-    samples = raw.reshape(-1, channels).mean(axis=1) / 32768.0
+        rate, channels, frames = track.getframerate(), track.getnchannels(), track.getnframes()
+        samples = np.empty(frames, dtype=np.float32)
+        filled = 0
+        while filled < frames:
+            raw = np.frombuffer(track.readframes(_CHUNK_FRAMES), dtype=np.int16)
+            if not len(raw):
+                break  # the header promised more than the file holds
+            piece = raw.reshape(-1, channels)
+            count = len(piece)
+            if channels == 1:
+                samples[filled : filled + count] = piece[:, 0]
+            else:
+                samples[filled : filled + count] = piece.mean(axis=1, dtype=np.float32)
+            filled += count
+    samples = samples[:filled]
+    samples /= 32768.0
     if rate != _RATE and len(samples):
         wanted = np.arange(0, len(samples), rate / _RATE)
-        samples = np.interp(wanted, np.arange(len(samples)), samples)
-    return samples.astype(np.float32)
+        samples = np.interp(wanted, np.arange(len(samples)), samples).astype(np.float32)
+    return samples
 
 
 def make_speaker_model(config: Config) -> SpeakerModel | None:

@@ -21,7 +21,7 @@ from cribe.recordings import (
 from cribe.speakers import Diarization, SpeakerModel
 from cribe.transcriber import Segment, Transcriber
 from cribe.transcript import Transcript, Turn, render
-from cribe.voices import VoiceLibrary, save_pending
+from cribe.voices import VoiceLibrary, expire_clips, save_pending
 
 # Whisper writes sounds as "[BLANK_AUDIO]", "(Musik)", "*Applaus*": not speech.
 _NON_SPEECH = re.compile(r"^(\[.*\]|\(.*\)|\*.*\*)$")
@@ -75,6 +75,7 @@ def process(
             mark_failed(recording, config, str(error))
         raise
     mark_transcribed(recording, config, path)
+    expire_clips(config)
     return path
 
 

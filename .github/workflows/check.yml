@@ -1,0 +1,25 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Cribe is macOS only: the capture helper needs ScreenCaptureKit.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: make setup
+      - name: Lint, types, tests
+        run: make check
+      - name: Build the capture helper
+        run: make capture

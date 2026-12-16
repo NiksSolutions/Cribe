@@ -4,13 +4,15 @@ Each component is present or missing. Models at their default paths can be
 downloaded; the capture helper can be built where the source is at hand.
 """
 
+import hashlib
 import json
+import re
 import shutil
 import subprocess
 import tarfile
 import tempfile
 import threading
-import urllib.request
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,28 +33,47 @@ PRIVACY_PANES = {
 class Download:
     url: str
     size: str
+    sha256: str  # of the model file as it is stored, after unpacking
     member: str | None = None  # the file to take out, when the download is an archive
 
 
-# By setting. Offered only while the setting points at its default path.
+_WHISPER = "https://huggingface.co/ggerganov/whisper.cpp/resolve"
+_VAD = "https://huggingface.co/ggml-org/whisper-vad/resolve"
+
+# By setting. Offered only while the setting points at its default path. The
+# Hugging Face files are pinned to a revision, so the checksums keep matching.
 DOWNLOADS = {
     "model_path": Download(
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
+        f"{_WHISPER}/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo.bin",
         "1.6 GB",
+        "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
     ),
     "vad_model_path": Download(
-        "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin", "1 MB"
+        f"{_VAD}/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v5.1.2.bin",
+        "1 MB",
+        "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf",
     ),
     "segmentation_model_path": Download(
         f"{_SHERPA}/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
         "6 MB",
+        "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
         member="sherpa-onnx-pyannote-segmentation-3-0/model.onnx",
     ),
     "embedding_model_path": Download(
         f"{_SHERPA}/speaker-recongition-models/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx",
         "26 MB",
+        "c4947caf150b8502fdd75bbe4089b971ab1ec42e90ee3ba547faca2cde44d9ee",
     ),
 }
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        while block := file.read(1 << 20):
+            digest.update(block)
+    return digest.hexdigest()
+
 
 _TITLES = {
     "whisper_cli": "Whisper program (whisper.cpp)",
@@ -75,24 +96,46 @@ Fetch = Callable[[str, Path, Callable[[int], None]], None]
 
 
 def fetch(url: str, target: Path, on_percent: Callable[[int], None]) -> None:
-    """Download to the target path; the file appears there only when it is complete."""
+    """Download to the target path; the file appears there only when it is complete.
+
+    Done with curl, which trusts what macOS trusts. Python's own HTTPS does not
+    on every installation, and not behind a company's inspecting proxy.
+    """
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
-    with urllib.request.urlopen(url, timeout=60) as response, part.open("wb") as out:
-        total = int(response.headers.get("Content-Length") or 0)
-        done = 0
-        while block := response.read(1 << 20):
-            out.write(block)
-            done += len(block)
-            if total:
-                on_percent(done * 100 // total)
+    head = subprocess.run(
+        ["curl", "-fsSIL", "--max-time", "60", url], capture_output=True, text=True
+    )
+    sizes = re.findall(r"(?im)^content-length:\s*(\d+)", head.stdout)
+    total = int(sizes[-1]) if sizes else 0  # the last one: after the redirects
+
+    download = subprocess.Popen(
+        ["curl", "-fsSL", "--connect-timeout", "60", "-o", str(part), url],
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    while download.poll() is None:
+        if total and part.exists():
+            on_percent(min(99, part.stat().st_size * 100 // total))
+        time.sleep(0.5)
+    if download.returncode != 0:
+        part.unlink(missing_ok=True)
+        said = download.stderr.read().strip() if download.stderr else ""
+        raise OSError(said.removeprefix("curl: ") or f"curl failed with code {download.returncode}")
+    on_percent(100)
     part.replace(target)
 
 
 class Setup:
-    def __init__(self, config: Config, fetch: Fetch = fetch) -> None:
+    def __init__(
+        self,
+        config: Config,
+        fetch: Fetch = fetch,
+        downloads: dict[str, Download] | None = None,
+    ) -> None:
         self._config = config
         self._fetch = fetch
+        self._downloads = DOWNLOADS if downloads is None else downloads
         self._busy: dict[str, str] = {}  # component -> what is going on
         self._errors: dict[str, str] = {}
         self._threads: list[threading.Thread] = []
@@ -117,7 +160,7 @@ class Setup:
             return "", "", "Build it in Terminal, in Cribe's folder: make capture"
         if getattr(self._config, key) != getattr(defaults, key):
             return "", "", "The file set in Settings does not exist."
-        return "download", f"Download ({DOWNLOADS[key].size})", ""
+        return "download", f"Download ({self._downloads[key].size})", ""
 
     def components(self) -> list[dict[str, Any]]:
         rows = []
@@ -164,26 +207,36 @@ class Setup:
 
     def download(self, key: str) -> None:
         """Fetch a missing model in the background; `components` shows the progress."""
-        if key not in DOWNLOADS or self._present(key) or self._action(key)[0] != "download":
+        if key not in self._downloads or self._present(key):
             return
-        source, target = DOWNLOADS[key], Path(getattr(self._config, key))
+        if self._action(key)[0] != "download":
+            return
+        source, target = self._downloads[key], Path(getattr(self._config, key))
 
         def progress(percent: int) -> None:
             self._busy[key] = f"Downloading … {percent}%"
 
         def work() -> None:
-            if source.member is None:
-                self._fetch(source.url, target, progress)
-                return
-            with tempfile.TemporaryDirectory() as folder:
-                archive = Path(folder) / "archive"
-                self._fetch(source.url, archive, progress)
-                with tarfile.open(archive) as tar:
-                    member = tar.extractfile(source.member)
-                    if member is None:
-                        raise RuntimeError(f"{source.member} is not in the download")
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(member.read())
+            """Download beside the target, check it, and only then put it in place."""
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=target.parent, prefix=".download-") as folder:
+                fetched = Path(folder) / "fetched"
+                self._fetch(source.url, fetched, progress)
+                model = fetched
+                if source.member is not None:
+                    model = Path(folder) / "model"
+                    with tarfile.open(fetched) as tar:
+                        member = tar.extractfile(source.member)
+                        if member is None:
+                            raise RuntimeError(f"{source.member} is not in the download")
+                        model.write_bytes(member.read())
+                self._busy[key] = "Checking …"
+                if _sha256(model) != source.sha256:
+                    raise RuntimeError(
+                        "the downloaded file is not the expected one (checksum differs); "
+                        "nothing was installed"
+                    )
+                model.replace(target)
 
         self._run(key, "Downloading …", work)
 

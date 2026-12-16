@@ -190,3 +190,28 @@ def test_recent_level_tells_speech_from_silence(tmp_path: Path) -> None:
     track("system.wav", 0.1)
     assert recent_level(tmp_path) == pytest.approx(-23.0, abs=0.5)  # 0.1 sine: -20 dB peak, -23 RMS
     assert recent_level(tmp_path / "missing") == -120.0
+
+
+def test_a_left_over_recording_can_be_deleted_from_the_window(
+    config: Config, tmp_path: Path
+) -> None:
+    from cribe.window_api import WindowApi
+
+    older = make_recording(config, "2026-12-14 090000")
+    newer = make_recording(config, "2026-12-15 140000")
+    api = WindowApi(config, tmp_path / "config.toml", control_socket=tmp_path / "no.sock")
+    api.discard_left_over()
+    assert not older.exists() and newer.exists()  # the oldest, the one the window shows
+    api.discard_left_over()
+    api.discard_left_over()  # nothing left: nothing happens
+    assert unfinished_recordings(config) == []
+
+
+def test_discard_never_touches_a_folder_outside_the_recordings_folder(
+    config: Config, recording: Path
+) -> None:
+    from cribe.recordings import LeftOver, discard
+
+    with pytest.raises(ValueError):
+        discard(LeftOver(recording, None, None), config)
+    assert (recording / "mic.wav").exists()

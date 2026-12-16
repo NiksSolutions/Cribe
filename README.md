@@ -9,7 +9,7 @@ Design: `backlog/prds/cribe-v1.md`. Work in progress: `backlog/issues/`.
 Needs Python 3.13 and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`brew install whisper-cpp`) with a ggml model.
 
 ```sh
-make setup     # virtual environment in .venv
+make setup     # virtual environment in .venv, with the exact versions in constraints.txt
 make models    # download the voice activity and speaker models (about 35 MB)
 make capture   # build the recording helper (needs the Swift compiler: xcode-select --install)
 make check     # linter, type check, tests
@@ -35,6 +35,10 @@ The others on the call appear as `Speaker 1`, `Speaker 2`, ... in order of first
 "Open Cribe" in the menu bar opens a window with your past meetings, the speakers still to be named (play a short clip of the voice, type the name), the people Cribe knows, the settings, and the same Start and Stop as the menu bar. Its Setup page shows what Cribe still needs (programs, models, permissions) and fetches the models for you. Settings saved in the window apply from the next recording. It is a local page in a native web view: no web server, nothing leaves the Mac. Closing it never stops a recording.
 
 For naming, Cribe keeps up to 8 seconds of each unnamed speaker's voice in `voices_dir/pending` until you name the speaker or choose "Leave unnamed".
+
+### What stays on disk
+
+Transcripts, the voice library (fingerprints, no audio) and, until you name or dismiss them, short voice clips of unnamed speakers. Clips are deleted after 30 days (`clip_days`). A recording without a transcript is kept until you process it or delete it in the window; Cribe never deletes one by itself. Models downloaded from the Setup page are checked against a known checksum before they are installed.
 
 ### When something goes wrong
 
@@ -80,6 +84,7 @@ language = "auto"                               # or "de", "en"
 whisper_cli = "whisper-cli"
 silence_stop_minutes = 15                       # stop a recording after this much silence; 0: never
 max_recording_hours = 4                         # stop a recording after this long; 0: never
+clip_days = 30                                  # delete voice clips of unnamed speakers after this; 0: never
 keep_audio = false                              # true: keep the audio after transcription
 recordings_dir = "~/Library/Application Support/Cribe/recordings"   # audio while it is needed
 ```

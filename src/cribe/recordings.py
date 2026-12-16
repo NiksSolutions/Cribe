@@ -89,6 +89,18 @@ def repair_wav(track: Path) -> None:
         file.write(struct.pack("<I", data))
 
 
+def discard(left: LeftOver, config: Config) -> None:
+    """Delete a recording that has no transcript. Only ever on the user's word."""
+    if not _owned(left.folder, config):
+        raise ValueError(f"{left.folder} is not in the recordings folder")
+    for name in (MIC_TRACK, SYSTEM_TRACK, SESSION_FILE):
+        (left.folder / name).unlink(missing_ok=True)
+    try:
+        left.folder.rmdir()
+    except OSError:
+        pass  # something else is in there; it is not ours to delete
+
+
 def recent_level(folder: Path, seconds: float = 10.0) -> float:
     """How loud the newest audio of a recording is: dBFS (RMS) of its louder track.
 

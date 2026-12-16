@@ -10,6 +10,7 @@ import json
 import math
 import re
 import shutil
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -149,6 +150,27 @@ def save_pending(
     for label, audio in (clips or {}).items():
         folder.mkdir(parents=True, exist_ok=True)
         clip_file(config, transcript, label).write_bytes(audio)
+
+
+def expire_clips(config: Config, now: float | None = None) -> int:
+    """Delete voice clips older than `clip_days`; returns how many went.
+
+    The fingerprints stay: they are numbers, not audio, and the speaker can
+    still be named, just without hearing the voice first.
+    """
+    folder = config.voices_dir / _PENDING_DIR
+    if not config.clip_days or not folder.is_dir():
+        return 0
+    oldest = (time.time() if now is None else now) - config.clip_days * 86400
+    gone = 0
+    for clip in folder.glob("*/*.wav"):
+        if clip.stat().st_mtime < oldest:
+            clip.unlink()
+            gone += 1
+    for clips in folder.iterdir():
+        if clips.is_dir() and not any(clips.iterdir()):
+            clips.rmdir()
+    return gone
 
 
 def dismiss_pending(config: Config, transcript: Path) -> None:

@@ -1,3 +1,4 @@
+import hashlib
 import io
 import tarfile
 from dataclasses import replace
@@ -7,7 +8,7 @@ import pytest
 
 from cribe import setup_check
 from cribe.config import Config
-from cribe.setup_check import DOWNLOADS, Setup
+from cribe.setup_check import DOWNLOADS, Download, Setup
 from cribe.window_api import WindowApi
 
 
@@ -67,43 +68,70 @@ def test_a_model_at_a_path_of_the_users_own_is_not_downloaded(
     assert not (tmp_path / "mine.bin").exists()
 
 
+def source(data: bytes, member: str | None = None) -> dict[str, Download]:
+    """Download table whose every entry expects these bytes."""
+    sha = hashlib.sha256(data).hexdigest()
+    return {key: Download(f"https://example.org/{key}", "1 MB", sha, member) for key in DOWNLOADS}
+
+
 def test_download_fetches_the_model_and_shows_progress(config: Config) -> None:
     seen: list[str] = []
 
     def fake_fetch(url: str, target: Path, on_percent) -> None:
-        assert url == DOWNLOADS["vad_model_path"].url
+        assert url == "https://example.org/vad_model_path"
         on_percent(40)
         seen.append(rows(setup)["vad_model_path"]["busy"])
-        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"model")
 
-    setup = Setup(config, fetch=fake_fetch)
+    setup = Setup(config, fetch=fake_fetch, downloads=source(b"model"))
     setup.download("vad_model_path")
     setup.wait()
     assert seen == ["Downloading … 40%"]
     row = rows(setup)["vad_model_path"]
     assert row["ok"] and row["busy"] == "" and config.vad_model_path.read_bytes() == b"model"
+    assert [p.name for p in config.vad_model_path.parent.iterdir()] == ["vad.bin"]
 
 
 def test_the_segmentation_model_is_taken_out_of_its_archive(config: Config) -> None:
+    member = "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"
+
     def fake_fetch(url: str, target: Path, on_percent) -> None:
         with tarfile.open(target, "w:bz2") as tar:
             data = b"onnx bytes"
-            info = tarfile.TarInfo("sherpa-onnx-pyannote-segmentation-3-0/model.onnx")
+            info = tarfile.TarInfo(member)
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
 
-    setup = Setup(config, fetch=fake_fetch)
+    setup = Setup(config, fetch=fake_fetch, downloads=source(b"onnx bytes", member))
     setup.download("segmentation_model_path")
     setup.wait()
     assert config.segmentation_model_path.read_bytes() == b"onnx bytes"
+
+
+def test_a_download_that_is_not_the_expected_file_is_not_installed(config: Config) -> None:
+    def tampered(url: str, target: Path, on_percent) -> None:
+        target.write_bytes(b"something else")
+
+    setup = Setup(config, fetch=tampered, downloads=source(b"model"))
+    setup.download("model_path")
+    setup.wait()
+    row = rows(setup)["model_path"]
+    assert "checksum" in row["error"] and not row["ok"]
+    assert not config.model_path.exists()
+    assert list(config.model_path.parent.iterdir()) == []
+
+
+def test_every_real_download_is_pinned_to_a_checksum() -> None:
+    for download in DOWNLOADS.values():
+        assert len(download.sha256) == 64 and download.url.startswith("https://")
+        assert "/resolve/main/" not in download.url  # a moving target would break the checksum
 
 
 def test_a_failed_download_is_reported_and_leaves_no_file(config: Config) -> None:
     def broken(url: str, target: Path, on_percent) -> None:
         raise OSError("no connection")
 
-    setup = Setup(config, fetch=broken)
+    setup = Setup(config, fetch=broken, downloads=source(b"model"))
     setup.download("embedding_model_path")
     setup.wait()
     row = rows(setup)["embedding_model_path"]

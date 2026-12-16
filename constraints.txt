@@ -1,0 +1,27 @@
+# Exact versions Cribe was last tested with. `make setup` installs these.
+# To move to newer versions: `make lock`, then `make check`.
+ast_serialize==0.13.1
+bottle==0.13.5
+iniconfig==2.3.1
+librt==0.17.0
+mypy==2.4.1
+mypy_extensions==1.2.0
+numpy==2.5.5
+packaging==26.4
+pathspec==1.1.1
+pluggy==1.7.0
+proxy_tools==0.1.0
+Pygments==2.21.0
+pyobjc-core==13.1
+pyobjc-framework-Cocoa==13.1
+pyobjc-framework-Quartz==13.1
+pyobjc-framework-Security==13.1
+pyobjc-framework-UniformTypeIdentifiers==13.1
+pyobjc-framework-WebKit==13.1
+pytest==9.2.0
+pywebview==6.2.1
+ruff==0.17.7
+rumps==0.4.0
+sherpa-onnx-core==2.0.4
+sherpa_onnx==2.0.4
+typing_extensions==4.16.0

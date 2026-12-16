@@ -70,3 +70,27 @@ def test_real_model_tells_two_voices_apart(two_voices: tuple[Path, list[float]])
     assert first == third and second == fourth and first != second
     assert set(result.fingerprints) == {first, second}
     assert len(result.fingerprints[first]) > 100
+
+
+def test_reading_a_track_gives_the_same_samples_whatever_the_piece_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import numpy as np
+
+    from cribe import speakers
+
+    values = (np.arange(10_000) % 2000 - 1000).astype(np.int16)
+    mono, stereo = tmp_path / "mono.wav", tmp_path / "stereo.wav"
+    for path, channels, data in ((mono, 1, values), (stereo, 2, np.repeat(values, 2))):
+        with wave.open(str(path), "wb") as out:
+            out.setnchannels(channels)
+            out.setsampwidth(2)
+            out.setframerate(16000)
+            out.writeframes(data.tobytes())
+
+    whole = speakers._read_mono(mono)
+    assert whole.dtype == np.float32 and len(whole) == 10_000
+    assert np.allclose(whole, values / 32768.0)
+    monkeypatch.setattr(speakers, "_CHUNK_FRAMES", 777)  # many pieces, uneven last one
+    assert np.array_equal(speakers._read_mono(mono), whole)
+    assert np.allclose(speakers._read_mono(stereo), whole)
