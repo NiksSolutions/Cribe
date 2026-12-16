@@ -44,7 +44,7 @@ class WhisperCpp:
         if not self.model_path.exists():
             raise TranscriberError(
                 f"whisper model not found at {self.model_path}; "
-                "download a ggml model and set model_path in the config"
+                "download it on the window's Setup page, or set model_path in Settings"
             )
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"

@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from cribe.config import SETTING_HELP, Config, ConfigError, load_config, save_config
-from cribe.control import send, socket_path
+from cribe.control import CONTROL_SOCKET, send
+from cribe.setup_check import Setup
 from cribe.transcript import Transcript, parse
 from cribe.voices import (
     clip_file,
@@ -15,6 +16,7 @@ from cribe.voices import (
     load_pending,
     name_speaker,
     open_library,
+    rename_speaker,
 )
 
 _SAMPLE_CHARACTERS = 200
@@ -25,9 +27,17 @@ def _plain(value: object) -> object:
 
 
 class WindowApi:
-    def __init__(self, config: Config, config_path: Path) -> None:
+    def __init__(
+        self,
+        config: Config,
+        config_path: Path,
+        control_socket: Path = CONTROL_SOCKET,
+        setup: Setup | None = None,
+    ) -> None:
         self._config = config
         self._config_path = config_path
+        self._control_socket = control_socket
+        self._setup = setup or Setup(config)
 
     # --- meetings
 
@@ -130,6 +140,21 @@ class WindowApi:
             return {"error": str(error)}
         return self.meeting(name)
 
+    def rename_speaker(self, name: str, old: str, new: str) -> dict[str, Any]:
+        """Correct any speaker's name in this transcript; the voice library stays as it is."""
+        try:
+            rename_speaker(self._file(name), old, new, self._config)
+        except ValueError as error:
+            return {"error": str(error)}
+        return self.meeting(name)
+
+    def rename_voice(self, old: str, new: str) -> dict[str, Any]:
+        try:
+            open_library(self._config).rename(old, new)
+        except ValueError as error:
+            return {"error": str(error)}
+        return {"voices": self.voices()}
+
     def dismiss_unnamed(self, name: str) -> dict[str, Any]:
         dismiss_pending(self._config, self._file(name))
         return self.meeting(name)
@@ -162,18 +187,55 @@ class WindowApi:
         return rows
 
     def save_settings(self, values: dict[str, Any]) -> dict[str, Any]:
-        """Write the config file: {"ok": True} or {"error": ...}. Applies after a restart."""
+        """Write the config file and tell the menu bar app: {"ok": True, ...} or {"error": ...}.
+
+        `applied` is False while a recording is under way: the new settings then
+        count from the next recording on.
+        """
         try:
             save_config(self._config_path, values)
             self._config = load_config(self._config_path)
         except ConfigError as error:
             return {"error": str(error).removeprefix("settings: ")}
-        return {"ok": True}
+        self._setup.use(self._config)
+        reply = self._control("reload")
+        return {
+            "ok": True,
+            "app_running": reply["app_running"],
+            "applied": not reply.get("settings_pending", False),
+        }
+
+    # --- setup
+
+    def setup(self) -> dict[str, Any]:
+        """What Cribe needs to work, what is missing, and the state of the permissions."""
+        components = self._setup.components()
+        permissions = self._setup.permissions()
+        ready = (
+            all(row["ok"] for row in components)
+            and permissions["microphone"] in ("granted", "unknown")
+            and permissions["screen"] in ("granted", "unknown")
+        )
+        return {"components": components, "permissions": permissions, "ready": ready}
+
+    def download(self, key: str) -> dict[str, Any]:
+        self._setup.download(key)
+        return self.setup()
+
+    def build_helper(self) -> dict[str, Any]:
+        self._setup.build_helper()
+        return self.setup()
+
+    def request_permissions(self) -> None:
+        self._setup.request_permissions()
+
+    def open_privacy_settings(self, which: str) -> None:
+        self._setup.open_privacy_settings(which)
 
     # --- recording, through the menu bar app
 
     def _control(self, command: str) -> dict[str, Any]:
-        reply = send(socket_path(self._config), command)
+        reply = send(self._control_socket, command)
         return {"app_running": True, **reply} if reply else {"app_running": False}
 
     def status(self) -> dict[str, Any]:

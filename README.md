@@ -32,7 +32,7 @@ The others on the call appear as `Speaker 1`, `Speaker 2`, ... in order of first
 
 ### The window
 
-"Open Cribe" in the menu bar opens a window with your past meetings, the speakers still to be named (play a short clip of the voice, type the name), the people Cribe knows, the settings, and the same Start and Stop as the menu bar. It is a local page in a native web view: no web server, nothing leaves the Mac. Closing it never stops a recording.
+"Open Cribe" in the menu bar opens a window with your past meetings, the speakers still to be named (play a short clip of the voice, type the name), the people Cribe knows, the settings, and the same Start and Stop as the menu bar. Its Setup page shows what Cribe still needs (programs, models, permissions) and fetches the models for you. Settings saved in the window apply from the next recording. It is a local page in a native web view: no web server, nothing leaves the Mac. Closing it never stops a recording.
 
 For naming, Cribe keeps up to 8 seconds of each unnamed speaker's voice in `voices_dir/pending` until you name the speaker or choose "Leave unnamed".
 

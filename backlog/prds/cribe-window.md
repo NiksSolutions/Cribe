@@ -31,7 +31,9 @@ Cribe so far is a menu bar item and a set of commands. To read a transcript the 
 4. **Recording is controlled over a local socket** (a Unix socket in Cribe's support folder, readable by the user only) that the menu bar app listens on. Without the menu bar app the window still works, with the record controls disabled.
 5. **Consent stays on every Start.** Started from the window, the window asks the question; started from the menu bar, the menu bar asks.
 6. **Clips.** For each unnamed speaker the pipeline keeps up to 8 seconds of their voice next to the pending fingerprints. A clip is deleted when the speaker is named or the unnamed speakers of that meeting are dismissed. This replaces issue 007, which wanted clips deleted with the recording audio: with audio deleted right after transcription there would be nothing to play.
-7. **Settings take effect at the next start** of the menu bar app; the window says so.
+7. **Settings take effect from the next recording**, without a restart: after saving, the window tells the menu bar app to read the config again. A recording that is under way finishes with the settings it started with. (First built as "after a restart"; changed with issue 017.)
+8. **Setup is part of the window.** A Setup page shows each program, model and permission Cribe needs, what is lost without it, and a button where Cribe can get it itself (model downloads, building the helper, asking for permissions).
+9. **Any speaker can be renamed in a transcript.** Only naming a still numbered speaker teaches Cribe a voice; correcting a name changes the transcript alone. A stored voice is renamed on the Voices page.
 
 ## Modules
 

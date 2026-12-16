@@ -60,7 +60,8 @@
   @keyframes pulse { 50% { opacity: .35; } }
   @media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
   nav { display: flex; gap: 4px; padding: 10px 10px 6px; }
-  nav button { flex: 1; border: 0; background: none; padding: 5px 0; color: var(--soft); }
+  nav button { flex: 1; border: 0; background: none; padding: 5px 0; color: var(--soft); font-size: 13px; }
+  nav button.todo::after { content: " •"; color: var(--warn); font-weight: 700; }
   nav button[aria-current=true] { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
   #list { overflow-y: auto; flex: 1; padding: 4px 8px 12px; }
   .item { padding: 8px 10px; border-radius: 8px; cursor: pointer; }
@@ -78,7 +79,7 @@
   main { flex: 1; min-width: 0; overflow-y: auto; padding: 22px 28px 40px; }
   .empty { max-width: 420px; margin: 18vh auto 0; text-align: center; color: var(--soft); }
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-  .head .actions { display: flex; gap: 8px; flex: none; }
+  .actions { display: flex; gap: 8px; flex: none; }
   .warning { margin-top: 12px; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); }
   .card { margin-top: 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
   .speaker { display: grid; grid-template-columns: 34px 1fr 210px auto; gap: 10px; align-items: center; padding: 8px 0; }
@@ -100,6 +101,18 @@
   .setting code { font-size: 12px; }
   .savebar { position: sticky; bottom: -40px; background: var(--bg); padding: 14px 0; display: flex; gap: 14px; align-items: center; border-top: 1px solid var(--line); margin-top: 8px; }
   .error { color: var(--red); }
+  #record-error { margin-top: 8px; -webkit-user-select: text; user-select: text; }
+  .component { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 10px; padding: 10px 0; align-items: start; }
+  .component + .component { border-top: 1px solid var(--line); }
+  .component .mark { font-weight: 700; color: var(--warn); }
+  .component .mark.ok { color: #2e9e5b; }
+  .component .path { word-break: break-all; -webkit-user-select: text; user-select: text; }
+  .component .side { display: flex; gap: 8px; align-items: center; }
+  .default { margin-top: 3px; display: flex; gap: 8px; }
+  #dialog-body { display: grid; gap: 8px; margin: -6px 0 16px; }
+  #dialog-body:empty { display: none; }
+  #dialog-body select, #dialog-body input { width: 100%; }
+  select { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--bg); border-radius: 7px; padding: 5px 9px; }
   .ok { color: var(--soft); }
 
   /* consent */
@@ -118,11 +131,13 @@
     <div class="detail soft small" id="detail"></div>
     <button id="toggle" class="primary" disabled>Start recording</button>
     <button id="leftover" class="plain small" hidden></button>
+    <div id="record-error" class="error small" role="alert" hidden></div>
   </section>
   <nav>
     <button data-view="meetings" aria-current="true">Meetings</button>
     <button data-view="voices">Voices</button>
     <button data-view="settings">Settings</button>
+    <button data-view="setup" id="tab-setup">Setup</button>
   </nav>
   <div id="list"></div>
 </aside>
@@ -131,10 +146,11 @@
 
 <div id="veil" role="dialog" aria-modal="true" aria-labelledby="question">
   <div id="dialog">
-    <p id="question">Have all participants agreed to being recorded?</p>
+    <p id="question"></p>
+    <div id="dialog-body"></div>
     <div class="buttons">
-      <button id="consent-cancel">Cancel</button>
-      <button id="consent-yes" class="primary">Yes</button>
+      <button id="dialog-cancel">Cancel</button>
+      <button id="dialog-ok" class="primary">Yes</button>
     </div>
   </div>
 </div>
@@ -145,6 +161,8 @@ let api;                 // window.pywebview.api
 let view = "meetings";
 let selected = null;     // file name of the meeting shown
 let lastStatus = {};
+let setupReady = true;   // until the first check says otherwise
+let ticks = 0;
 const audio = new Audio();
 
 const $ = (id) => document.getElementById(id);
@@ -170,6 +188,9 @@ function showStatus(status) {
   toggle.textContent = "Start recording";
   toggle.disabled = true;
   left.hidden = true;
+  const failure = $("record-error");
+  failure.hidden = !(status.app_running && status.state === "idle" && status.error);
+  failure.textContent = status.error || "";
   if (!status.app_running) {
     $("state").textContent = "Recorder is not running";
     $("detail").textContent = "Start Cribe's menu bar app to record.";
@@ -190,7 +211,7 @@ function showStatus(status) {
     $("detail").textContent = status.progress || "";
   } else {
     $("state").textContent = "Ready";
-    $("detail").textContent = "";
+    $("detail").textContent = setupReady ? "" : "Something is missing: see Setup.";
     toggle.disabled = false;
     if (status.left_over && status.left_over.length) {
       left.hidden = false;
@@ -210,9 +231,14 @@ async function poll() {
     if (status.last_transcript && view === "meetings") selected = status.last_transcript;
     await showList();
   }
+  ticks += 1;
+  if (view === "setup" && ticks % 2 === 0) await showSetup();
 }
 
-function askConsent() {
+const CONSENT = "Have all participants agreed to being recorded?";
+
+// A question with Cancel and a confirming button; `fields` are form controls shown between.
+function ask(question, ok, fields = []) {
   return new Promise((resolve) => {
     const veil = $("veil");
     const done = (answer) => {
@@ -220,14 +246,21 @@ function askConsent() {
       document.removeEventListener("keydown", onKey);
       resolve(answer);
     };
-    const onKey = (event) => { if (event.key === "Escape") done(false); };
-    $("consent-yes").onclick = () => done(true);
-    $("consent-cancel").onclick = () => done(false);
+    const onKey = (event) => {
+      if (event.key === "Escape") done(false);
+      if (event.key === "Enter" && fields.length) done(true);
+    };
+    $("question").textContent = question;
+    $("dialog-body").replaceChildren(...fields);
+    $("dialog-ok").textContent = ok;
+    $("dialog-ok").onclick = () => done(true);
+    $("dialog-cancel").onclick = () => done(false);
     document.addEventListener("keydown", onKey);
     veil.classList.add("open");
-    $("consent-cancel").focus();
+    (fields[fields.length - 1] || $("dialog-cancel")).focus();
   });
 }
+const askConsent = () => ask(CONSENT, "Yes");
 
 $("toggle").addEventListener("click", async () => {
   if (lastStatus.state === "recording") {
@@ -254,6 +287,7 @@ async function showList() {
   const list = $("list");
   if (view === "voices") { list.replaceChildren(); return showVoices(); }
   if (view === "settings") { list.replaceChildren(); return showSettings(); }
+  if (view === "setup") { list.replaceChildren(); return showSetup(); }
   const meetings = await api.meetings();
   if (!meetings.length) {
     list.replaceChildren();
@@ -285,6 +319,7 @@ function showMeeting(meeting) {
         el("h1", {}, `${meeting.date}, ${meeting.start}`),
         el("div", { class: "soft" }, `${meeting.duration_min} min · ${meeting.speakers.join(", ") || "no speech"}`)),
       el("div", { class: "actions" },
+        meeting.speakers.length ? el("button", { onclick: () => renameSpeaker(meeting) }, "Rename speaker …") : null,
         el("button", { onclick: () => api.open_in_editor(meeting.file) }, "Open in editor"),
         el("button", { onclick: () => api.show_in_finder(meeting.file) }, "Show in Finder"))),
   ];
@@ -330,12 +365,30 @@ function showMeeting(meeting) {
   $("main").scrollTop = 0;
 }
 
+async function renameSpeaker(meeting) {
+  const who = el("select", { "aria-label": "Speaker" }, ...meeting.speakers.map((name) => el("option", { value: name }, name)));
+  const name = el("input", { type: "text", placeholder: "New name", "aria-label": "New name" });
+  if (!await ask("Rename a speaker in this transcript", "Rename", [who, name]) || !name.value.trim()) return;
+  const result = await api.rename_speaker(meeting.file, who.value, name.value);
+  if (result.error) { await ask(result.error, "OK"); return; }
+  showList();
+}
+
 // --- voices
 
 async function showVoices(names) {
   names = names || await api.voices();
+  const rename = async (old) => {
+    const name = el("input", { type: "text", value: old, "aria-label": "New name" });
+    if (!await ask(`Rename ${old}`, "Rename", [name]) || !name.value.trim()) return;
+    const result = await api.rename_voice(old, name.value);
+    if (result.error) { await ask(result.error, "OK"); return; }
+    showVoices(result.voices);
+  };
   const rows = names.map((name) => el("div", { class: "row" }, el("span", {}, name),
-    el("button", { onclick: async () => showVoices(await api.forget_voice(name)) }, "Forget")));
+    el("div", { class: "actions" },
+      el("button", { onclick: () => rename(name) }, "Rename"),
+      el("button", { onclick: async () => showVoices(await api.forget_voice(name)) }, "Forget"))));
   $("main").replaceChildren(
     el("h1", {}, "Voices"),
     el("p", { class: "soft" }, "People Cribe recognises. It keeps a fingerprint of each voice, never audio."),
@@ -356,9 +409,18 @@ async function showSettings() {
     else input = el("input", { type: "text", value: setting.value, spellcheck: false });
     input.id = `setting-${setting.name}`;
     inputs[setting.name] = input;
+    const reset = el("button", { class: "plain small", onclick: () => {
+      if (setting.kind === "bool") input.checked = setting.default; else input.value = setting.default;
+      mark();
+    } }, "Reset");
+    const current = () => setting.kind === "bool" ? input.checked : setting.kind === "number" ? Number(input.value) : input.value;
+    const mark = () => { reset.hidden = current() === setting.default; };
+    input.addEventListener("input", mark);
+    mark();
+    const shown = setting.kind === "bool" ? (setting.default ? "on" : "off") : setting.default;
     return el("div", { class: "setting" },
       el("label", { htmlFor: input.id }, el("div", {}, setting.help), el("code", { class: "soft" }, setting.name)),
-      el("div", {}, input));
+      el("div", {}, input, el("div", { class: "default soft small" }, el("span", {}, `Default: ${shown}`), reset)));
   });
   const save = async () => {
     const values = {};
@@ -370,19 +432,80 @@ async function showSettings() {
     }
     const result = await api.save_settings(values);
     message.className = result.error ? "small error" : "small ok";
-    message.textContent = result.error || "Saved. Restart Cribe (menu bar: Quit Cribe, then start it again) to apply.";
+    message.textContent = result.error
+      || (result.applied ? "Saved. Applies from the next recording."
+        : "Saved. A recording is under way: the new settings apply once it is finished.");
   };
   $("main").replaceChildren(
     el("h1", {}, "Settings"),
-    el("p", { class: "soft" }, "Changes apply after Cribe is restarted."),
+    el("p", { class: "soft" }, "Saved settings apply from the next recording. No restart needed."),
     el("section", {}, ...rows),
     el("div", { class: "savebar" }, el("button", { class: "primary", onclick: save }, "Save"), message));
+}
+
+// --- setup
+
+const PERMISSIONS = [
+  ["microphone", "Microphone", "Your own voice cannot be recorded."],
+  ["screen", "Screen & System Audio Recording", "The other participants cannot be recorded. Cribe keeps no picture; macOS has no narrower permission for system audio."],
+];
+
+function markSetup(state) {
+  setupReady = state.ready;
+  $("tab-setup").classList.toggle("todo", !state.ready);
+}
+
+async function showSetup() {
+  const state = await api.setup();
+  markSetup(state);
+  if (view !== "setup") return;
+  const act = async (call) => { await call; showSetup(); };
+  const components = state.components.map((part) => el("div", { class: "component" },
+    el("span", { class: part.ok ? "mark ok" : "mark", "aria-label": part.ok ? "present" : "missing" }, part.ok ? "✓" : "!"),
+    el("div", {},
+      el("strong", {}, part.title),
+      part.ok ? null : el("div", {}, `Missing. ${part.without}`),
+      el("div", { class: "path soft small" }, part.detail),
+      part.hint ? el("div", { class: "small" }, part.hint) : null,
+      part.error ? el("div", { class: "small error" }, `Failed: ${part.error}`) : null),
+    el("div", { class: "side" },
+      part.busy ? el("span", { class: "soft small" }, part.busy) : null,
+      part.action && !part.busy ? el("button", { class: "primary",
+        onclick: () => act(part.action === "build" ? api.build_helper() : api.download(part.key)) }, part.action_label) : null)));
+
+  const permissions = PERMISSIONS.map(([key, title, without]) => {
+    const value = state.permissions[key];
+    const ok = value === "granted";
+    return el("div", { class: "component" },
+      el("span", { class: ok ? "mark ok" : "mark" }, ok ? "✓" : value === "unknown" ? "?" : "!"),
+      el("div", {},
+        el("strong", {}, title),
+        ok ? null : el("div", {}, value === "unknown" ? "Cannot be checked until the recording helper is there." : `Not allowed yet (${value}). ${without}`)),
+      el("div", { class: "side" },
+        value === "not asked" || (key === "screen" && value === "not granted")
+          ? el("button", { class: "primary", onclick: () => act(api.request_permissions()) }, "Ask now") : null,
+        ok || value === "unknown" ? null : el("button", { onclick: () => api.open_privacy_settings(key) }, "Open System Settings")));
+  });
+
+  const top = $("main").scrollTop;
+  $("main").replaceChildren(
+    el("h1", {}, "Setup"),
+    el("p", { class: "soft" }, state.ready ? "Everything Cribe needs is in place." : "Cribe needs the following before it can record and transcribe."),
+    el("section", { class: "card" }, el("h2", {}, "Programs and models"), ...components),
+    el("section", { class: "card" }, el("h2", {}, "Permissions"), ...permissions,
+      el("p", { class: "soft small" }, "macOS gives these permissions to the app Cribe was started from, such as Terminal, and may ask you to restart that app after you allow them.")));
+  $("main").scrollTop = top;
 }
 
 // --- start
 
 window.addEventListener("pywebviewready", async () => {
   api = window.pywebview.api;
+  markSetup(await api.setup());
+  if (!setupReady && !(await api.meetings()).length) {
+    view = "setup";  // first run: begin where there is something to do
+    for (const tab of document.querySelectorAll("nav button")) tab.setAttribute("aria-current", String(tab.dataset.view === "setup"));
+  }
   await showList();
   await poll();
   setInterval(poll, 1000);

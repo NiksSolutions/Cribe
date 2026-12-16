@@ -22,7 +22,7 @@ def config(tmp_path: Path) -> Config:
 
 @pytest.fixture
 def api(config: Config, tmp_path: Path) -> WindowApi:
-    return WindowApi(config, tmp_path / "config.toml")
+    return WindowApi(config, tmp_path / "config.toml", control_socket=tmp_path / "no.sock")
 
 
 def meeting(tmp_path: Path, config: Config, day: int = 15, known: bool = False) -> Path:
@@ -172,7 +172,7 @@ def test_saved_settings_are_read_back_and_defaults_left_out(api: WindowApi, tmp_
     values = {row["name"]: row["default"] for row in api.settings()}
     values |= {"user_name": 'Kim "K" Muster', "keep_audio": True, "match_threshold": 0.7}
     values["output_dir"] = "~/Meetings"
-    assert api.save_settings(values) == {"ok": True}
+    assert api.save_settings(values) == {"ok": True, "app_running": False, "applied": True}
     file = tmp_path / "config.toml"
     assert sorted(line.split(" = ")[0] for line in file.read_text().splitlines()) == [
         "keep_audio",
@@ -218,3 +218,43 @@ def test_the_page_only_uses_what_the_api_offers() -> None:
     offered = {name for name in dir(WindowApi) if not name.startswith("_")}
     assert called and called <= offered
     assert "Have all participants agreed to being recorded?" in PAGE.read_text(encoding="utf-8")
+
+
+def test_any_speaker_can_be_renamed_in_a_transcript(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    path = meeting(tmp_path, config, known=True)  # Anna Meier was recognised
+    shown = api.rename_speaker(path.name, "Anna Meier", "Anna Maier")
+    assert shown["speakers"] == ["Kim", "Anna Maier", "Speaker 1"]
+    assert "**[00:00:02] Anna Maier:** Kurz." in path.read_text(encoding="utf-8")
+    assert api.voices() == ["Anna Meier"]  # correcting a transcript leaves the voices alone
+
+    assert api.rename_speaker(path.name, "Kim", "Kim Muster")["speakers"][0] == "Kim Muster"
+    assert "no speaker 'Nobody'" in api.rename_speaker(path.name, "Nobody", "X")["error"]
+    assert "empty" in api.rename_speaker(path.name, "Anna Maier", " ")["error"]
+
+
+def test_renaming_an_unnamed_speaker_also_remembers_the_voice(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    path = meeting(tmp_path, config)
+    api.rename_speaker(path.name, "Speaker 2", "Ben Roth")
+    assert api.voices() == ["Ben Roth"]
+
+
+def test_renaming_onto_someone_already_in_the_meeting_merges_them(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    path = meeting(tmp_path, config)
+    api.rename_speaker(path.name, "Speaker 1", "Anna Meier")
+    shown = api.rename_speaker(path.name, "Speaker 2", "Anna Meier")
+    assert shown["speakers"] == ["Kim", "Anna Meier"]
+
+
+def test_a_stored_voice_can_be_renamed(api: WindowApi, config: Config) -> None:
+    open_library(config).add("Anna Meier", ANNA)
+    open_library(config).add("Ben Roth", BEN)
+    assert api.rename_voice("Anna Meier", "Anna Maier") == {"voices": ["Anna Maier", "Ben Roth"]}
+    assert open_library(config).match(ANNA).name == "Anna Maier"
+    assert "already" in api.rename_voice("Anna Maier", "Ben Roth")["error"]
+    assert "no voice" in api.rename_voice("Nobody", "X")["error"]

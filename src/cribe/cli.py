@@ -87,7 +87,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command in (None, "app"):
         from cribe.app import run  # imported late: the commands work without the app's libraries
 
-        run(config, args.config)
+        run(args.config)
         return 0
     if args.command == "window":
         from cribe.window import run as run_window

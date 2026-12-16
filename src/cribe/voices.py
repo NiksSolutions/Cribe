@@ -83,6 +83,17 @@ class VoiceLibrary:
             self._voices[name] = {"fingerprint": sample, "samples": 1}
         self._save()
 
+    def rename(self, old: str, new: str) -> None:
+        new = new.strip()
+        if old not in self._voices:
+            raise ValueError(f"no voice stored for '{old}'")
+        if not new:
+            raise ValueError("the name is empty")
+        if new != old and new in self._voices:
+            raise ValueError(f"there is already a voice for '{new}'")
+        self._voices[new] = self._voices.pop(old)
+        self._save()
+
     def forget(self, name: str) -> bool:
         if name not in self._voices:
             return False
@@ -166,18 +177,42 @@ def name_speaker(transcript: Path, label: str, name: str, config: Config) -> Non
     if not name:
         raise ValueError("the name is empty")
 
-    text = transcript.read_text(encoding="utf-8")
-    _, front, body = text.split("---\n", 2)
-    listed = json.dumps(name, ensure_ascii=False)
-    if f"  - {listed}\n" in front:  # the person is already listed: drop the label's line
-        front = front.replace(f"  - {json.dumps(label)}\n", "")
-    else:
-        front = front.replace(f"  - {json.dumps(label)}\n", f"  - {listed}\n")
-    turn = re.compile(rf"^(\*\*\[[\d:]+\] ){re.escape(label)}(:\*\*)", re.MULTILINE)
-    body = turn.sub(lambda found: f"{found[1]}{name}{found[2]}", body)
-    transcript.write_text(f"---\n{front}---\n{body}", encoding="utf-8")
+    _rewrite_speaker(transcript, label, name)
 
     open_library(config).add(name, fingerprints.pop(label))
     uncertain.pop(label, None)
     clip_file(config, transcript, label).unlink(missing_ok=True)
     save_pending(config, transcript, fingerprints, uncertain)
+
+
+def _rewrite_speaker(transcript: Path, old: str, new: str) -> None:
+    """Replace a speaker in the frontmatter and at the head of their turns, nothing else."""
+    text = transcript.read_text(encoding="utf-8")
+    _, front, body = text.split("---\n", 2)
+    old_line = f"  - {json.dumps(old, ensure_ascii=False)}\n"
+    new_line = f"  - {json.dumps(new, ensure_ascii=False)}\n"
+    # If the person is already listed, the old entry is dropped instead of doubled.
+    front = front.replace(old_line, "" if new_line in front else new_line)
+    turn = re.compile(rf"^(\*\*\[[\d:]+\] ){re.escape(old)}(:\*\*)", re.MULTILINE)
+    body = turn.sub(lambda found: f"{found[1]}{new}{found[2]}", body)
+    transcript.write_text(f"---\n{front}---\n{body}", encoding="utf-8")
+
+
+def rename_speaker(transcript: Path, old: str, new: str, config: Config) -> None:
+    """Give any speaker of a transcript another name.
+
+    A numbered speaker whose voice is still on file is named as with
+    `name_speaker`, so the voice is remembered. For anyone else only the
+    transcript changes: correcting a name does not touch the voice library.
+    """
+    fingerprints, _ = load_pending(config, transcript)
+    if old in fingerprints:
+        name_speaker(transcript, old, new, config)
+        return
+    new = new.strip()
+    if not new:
+        raise ValueError("the name is empty")
+    text = transcript.read_text(encoding="utf-8")
+    if not re.search(rf"^\*\*\[[\d:]+\] {re.escape(old)}:\*\*", text, re.MULTILINE):
+        raise ValueError(f"{transcript.name} has no speaker '{old}'")
+    _rewrite_speaker(transcript, old, new)

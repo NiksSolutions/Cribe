@@ -1,6 +1,8 @@
 // cribe-capture: records the microphone and the system audio as two WAV tracks.
 //
 //   cribe-capture --out <folder>
+//   cribe-capture --check                  print the state of both permissions as JSON
+//   cribe-capture --request-permissions    make macOS ask for them, then print the state
 //
 // Writes <folder>/mic.wav and <folder>/system.wav (16 kHz, mono, 16 bit) until it
 // receives SIGINT or SIGTERM, or until the process that started it ends. Both files share one time line: a position in the
@@ -14,6 +16,7 @@
 //             3 no screen/system-audio permission, 4 no microphone permission.
 
 import AVFoundation
+import CoreGraphics
 import CoreMedia
 import Foundation
 import ScreenCaptureKit
@@ -231,6 +234,29 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
 }
 
 // MARK: - main
+
+func permissionState() -> [String: Any] {
+    let microphone: String
+    switch AVCaptureDevice.authorizationStatus(for: .audio) {
+    case .authorized: microphone = "granted"
+    case .notDetermined: microphone = "not asked"
+    default: microphone = "denied"
+    }
+    return ["microphone": microphone, "screen": CGPreflightScreenCaptureAccess() ? "granted" : "not granted"]
+}
+
+if CommandLine.arguments.dropFirst().first == "--check" {
+    emit("permissions", permissionState())
+    exit(0)
+}
+if CommandLine.arguments.dropFirst().first == "--request-permissions" {
+    CGRequestScreenCaptureAccess()
+    AVCaptureDevice.requestAccess(for: .audio) { _ in
+        emit("permissions", permissionState())
+        exit(0)
+    }
+    dispatchMain()
+}
 
 var folder: URL?
 var arguments = CommandLine.arguments.dropFirst().makeIterator()

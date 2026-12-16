@@ -8,8 +8,8 @@ from pathlib import Path
 
 import rumps
 
-from cribe.config import Config
-from cribe.control import ControlServer, socket_path
+from cribe.config import ConfigError, load_config
+from cribe.control import CONTROL_SOCKET, ControlServer
 from cribe.pipeline import process
 from cribe.recorder import start_recording
 from cribe.recordings import LeftOver, unfinished_recordings
@@ -35,15 +35,29 @@ def _ask_consent() -> bool:
     )
 
 
-def make_session(config: Config) -> Session:
-    transcriber = WhisperCpp(
-        model_path=config.model_path,
-        cli=config.whisper_cli,
-        language=config.language,
-        vad_model_path=config.vad_model_path,
-    )
+class Settings:
+    """The config as it is now. Saving in the window makes the app read it again."""
 
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.config = load_config(path)
+
+    def reload(self) -> None:
+        try:
+            self.config = load_config(self.path)
+        except ConfigError:
+            pass  # the window checks before it saves; a hand-edited file may still be broken
+
+
+def make_session(settings: Settings) -> Session:
     def run_pipeline(folder: Path, on_progress: Callable[[str], None]) -> Path:
+        config = settings.config
+        transcriber = WhisperCpp(
+            model_path=config.model_path,
+            cli=config.whisper_cli,
+            language=config.language,
+            vad_model_path=config.vad_model_path,
+        )
         return process(
             folder,
             config,
@@ -54,21 +68,23 @@ def make_session(config: Config) -> Session:
         )
 
     return Session(
-        start=lambda on_waiting: start_recording(config, on_waiting=on_waiting),
+        start=lambda on_waiting: start_recording(settings.config, on_waiting=on_waiting),
         process=run_pipeline,
     )
 
 
 class CribeApp(rumps.App):  # type: ignore[misc]
-    def __init__(self, session: Session, config: Config, config_path: Path) -> None:
+    def __init__(self, session: Session, settings: Settings) -> None:
         super().__init__(_IDLE_TITLE, quit_button=None)
         self.session = session
-        self.config = config
-        self.config_path = config_path
+        self.settings = settings
         self.window: subprocess.Popen[bytes] | None = None
         # The window controls the recording through this.
         self.control = ControlServer(
-            socket_path(config), session, lambda: unfinished_recordings(config)
+            CONTROL_SOCKET,
+            session,
+            lambda: unfinished_recordings(settings.config),
+            reload=settings.reload,
         )
         self.control.start()
         self.left_over: list[LeftOver] = []
@@ -107,7 +123,7 @@ class CribeApp(rumps.App):  # type: ignore[misc]
         # worth keeping, so it is replaced by a new one, which opens in front.
         if self.window and self.window.poll() is None:
             self.window.terminate()
-        command = [sys.executable, "-m", "cribe.cli", "--config", str(self.config_path), "window"]
+        command = [sys.executable, "-m", "cribe.cli", "--config", str(self.settings.path), "window"]
         self.window = subprocess.Popen(command)
 
     def on_retry(self, _: object) -> None:
@@ -148,7 +164,7 @@ class CribeApp(rumps.App):  # type: ignore[misc]
         self.open_last.set_callback(self.on_open_last if session.last_transcript else None)
 
         # Recordings a crash or a failed transcription left behind.
-        self.left_over = unfinished_recordings(self.config) if state is State.IDLE else []
+        self.left_over = unfinished_recordings(self.settings.config) if state is State.IDLE else []
         if self.left_over:
             self.retry.title = f"Process: {self.left_over[0].label}"
             self.retry.set_callback(self.on_retry)
@@ -170,5 +186,6 @@ class CribeApp(rumps.App):  # type: ignore[misc]
             rumps.alert(title="Cribe", message=error, ok="OK")
 
 
-def run(config: Config, config_path: Path) -> None:
-    CribeApp(make_session(config), config, config_path).run()
+def run(config_path: Path) -> None:
+    settings = Settings(config_path)
+    CribeApp(make_session(settings), settings).run()

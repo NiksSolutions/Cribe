@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from cribe.config import Config
-from cribe.control import ControlServer, send, socket_path
+from cribe.control import ControlServer, send
 from cribe.recordings import LeftOver
 from cribe.session import Session
 from cribe.window_api import WindowApi
@@ -26,11 +26,15 @@ class World:
         self.release.set()
         self.processed: list[Path] = []
         self.left: list[LeftOver] = []
+        self.reloads: list[int] = []
+        self.fail = False
         self.session = Session(start=lambda on_waiting: FakeRecording(), process=self.process)
 
     def process(self, folder: Path, on_progress) -> Path:
         on_progress("Transcribing your track (1 of 3)")
         self.release.wait(5)
+        if self.fail:
+            raise RuntimeError("whisper model not found at /models/x.bin")
         self.processed.append(folder)
         return Path("/out/2026-12-15 1400.md")
 
@@ -44,10 +48,13 @@ def world() -> World:
 def api(world: World) -> Iterator[WindowApi]:
     # Unix socket paths are short: pytest's temporary folders are too deep.
     root = Path(tempfile.mkdtemp(prefix="cribe", dir="/tmp"))
-    config = Config(recordings_dir=root)
-    server = ControlServer(socket_path(config), world.session, lambda: world.left)
+    config = Config(recordings_dir=root, user_name="Kim")
+    world.reloads = []
+    server = ControlServer(
+        root / "c.sock", world.session, lambda: world.left, reload=lambda: world.reloads.append(1)
+    )
     server.start()
-    yield WindowApi(config, root / "config.toml")
+    yield WindowApi(config, root / "config.toml", control_socket=root / "c.sock")
     server.close()
     shutil.rmtree(root)
 
@@ -55,6 +62,8 @@ def api(world: World) -> Iterator[WindowApi]:
 def test_status_start_stop_from_the_window(api: WindowApi, world: World) -> None:
     assert api.status() == {
         "app_running": True,
+        "error": None,
+        "settings_pending": False,
         "state": "idle",
         "seconds": 0,
         "progress": "",
@@ -104,3 +113,36 @@ def test_the_socket_is_for_the_user_only_and_gone_after_close(world: World) -> N
     server.close()
     assert not path.exists() and send(path, "status") is None
     shutil.rmtree(root)
+
+
+def test_a_failure_is_shown_in_the_window_until_the_next_start(
+    api: WindowApi, world: World
+) -> None:
+    world.fail = True
+    api.start_recording()
+    world.session.wait()
+    api.stop_recording()
+    world.session.wait()
+    assert api.status()["state"] == "idle"
+    assert api.status()["error"] == "whisper model not found at /models/x.bin"
+    assert api.status()["error"] is not None  # still there: the menu bar's alert took nothing away
+    api.start_recording()
+    world.session.wait()
+    assert api.status()["error"] is None
+
+
+def test_saved_settings_reach_the_app_at_once_when_idle(api: WindowApi, world: World) -> None:
+    result = api.save_settings({"user_name": "Kim Muster"})
+    assert result == {"ok": True, "app_running": True, "applied": True}
+    assert world.reloads == [1]
+
+
+def test_saved_settings_wait_for_a_running_recording_to_end(api: WindowApi, world: World) -> None:
+    api.start_recording()
+    world.session.wait()
+    result = api.save_settings({"user_name": "Kim Muster"})
+    assert result == {"ok": True, "app_running": True, "applied": False}
+    assert world.reloads == [] and api.status()["settings_pending"] is True
+    api.stop_recording()
+    world.session.wait()
+    assert api.status()["settings_pending"] is False and world.reloads == [1]

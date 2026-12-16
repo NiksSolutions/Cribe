@@ -43,6 +43,7 @@ class Session:
         self.progress = ""  # what Cribe is doing or waiting for, for the menu
         self.recording_since: datetime | None = None
         self.last_transcript: Path | None = None
+        self.last_error: str | None = None  # stays until the next start, for the window
 
     def start(self, consent: Callable[[], bool]) -> bool:
         """Ask for consent and start recording. False if nothing was started."""
@@ -53,6 +54,7 @@ class Session:
         if not consent():
             self.state = State.IDLE
             return False
+        self.last_error = None
         self._run(self._begin)
         return True
 
@@ -86,6 +88,7 @@ class Session:
             if self.state is not State.IDLE:
                 return False
             self.state = State.PROCESSING
+        self.last_error = None
 
         class Stopped:
             def stop(self) -> Path:
@@ -109,7 +112,7 @@ class Session:
         self.progress = step
 
     def _fail(self, message: str) -> None:
-        self._error = message
+        self._error = self.last_error = message
         self.progress = ""
         self.state = State.IDLE
 
