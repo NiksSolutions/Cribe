@@ -75,16 +75,16 @@ def _sha256(path: Path) -> str:
 
 
 _TITLES = {
-    "whisper_cli": "Whisper program (whisper.cpp)",
-    "model_path": "Whisper model",
+    "whisper_cli": "Transcription program (whisper.cpp)",
+    "model_path": "Transcription model (whisper large-v3-turbo)",
     "vad_model_path": "Voice activity model",
     "segmentation_model_path": "Speaker separation model",
     "embedding_model_path": "Voice fingerprint model",
     "capture_helper": "Recording helper",
 }
 _WITHOUT = {
-    "whisper_cli": "Nothing can be transcribed.",
-    "model_path": "Nothing can be transcribed.",
+    "whisper_cli": "Recordings cannot be turned into text. The model alone is not enough.",
+    "model_path": "Recordings cannot be turned into text. The program alone is not enough.",
     "vad_model_path": "Turns may get wrong start times and appear in the wrong order.",
     "segmentation_model_path": "The other participants are not told apart.",
     "embedding_model_path": "The other participants are not told apart.",
@@ -164,7 +164,16 @@ class Setup:
         """(action, button label, hint) for a missing component."""
         defaults = Config()
         if key == "whisper_cli":
-            return "", "", "Install it in Terminal: brew install whisper-cpp"
+            if getattr(self._config, key) != getattr(defaults, key):
+                return "", "", "The program set in Settings was not found."
+            if find_program("brew"):
+                return "brew", "Install with Homebrew", ""
+            return (
+                "",
+                "",
+                "Needs Homebrew, the usual installer for such tools on a Mac: set it up as "
+                "shown on brew.sh, then come back here (or run: brew install whisper-cpp).",
+            )
         if key == "capture_helper":
             if _BUILD_SCRIPT.exists() and find_program("swiftc"):
                 return "build", "Build", ""
@@ -250,6 +259,26 @@ class Setup:
                 model.replace(target)
 
         self._run(key, "Downloading …", work)
+
+    def install_whisper(self) -> None:
+        """Install whisper.cpp with Homebrew, in the background."""
+        brew = find_program("brew")
+
+        def work() -> None:
+            done = subprocess.run(
+                [str(brew), "install", "whisper-cpp"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=1800,
+            )
+            if done.returncode != 0:
+                said = (done.stderr.strip() or done.stdout.strip()).splitlines()
+                raise RuntimeError(said[-1] if said else "Homebrew could not install it")
+
+        if brew and self._action("whisper_cli")[0] == "brew" and not self._present("whisper_cli"):
+            self._run("whisper_cli", "Installing … this can take a few minutes", work)
 
     def build_helper(self) -> None:
         def work() -> None:

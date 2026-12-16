@@ -31,6 +31,10 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Config:
 
     monkeypatch.setattr(setup_check, "Config", moved)
     monkeypatch.setattr(setup_check, "_BUILD_SCRIPT", tmp_path / "no-build.sh")
+    real_find = setup_check.find_program
+    monkeypatch.setattr(
+        setup_check, "find_program", lambda name: None if name == "brew" else real_find(name)
+    )
     return moved()
 
 
@@ -43,8 +47,8 @@ def test_everything_missing_says_what_it_costs_and_what_to_do(config: Config) ->
     assert [row["ok"] for row in found.values()] == [False] * 6
     assert found["model_path"]["action"] == "download"
     assert found["model_path"]["action_label"] == "Download (1.6 GB)"
-    assert found["model_path"]["without"] == "Nothing can be transcribed."
-    assert "brew install whisper-cpp" in found["whisper_cli"]["hint"]
+    assert "cannot be turned into text" in found["model_path"]["without"]
+    assert "brew.sh" in found["whisper_cli"]["hint"]  # no Homebrew on this imagined Mac
     assert found["whisper_cli"]["action"] == ""
     assert "make capture" in found["capture_helper"]["hint"]
 
@@ -187,3 +191,47 @@ def test_paths_in_the_home_folder_are_shown_with_a_tilde(config: Config) -> None
     found = rows(Setup(inside))
     assert found["model_path"]["detail"] == "~/models/whisper.bin"
     assert found["whisper_cli"]["detail"] == "no-such-whisper-cli"
+
+
+def test_the_transcription_program_is_installed_with_homebrew_where_there_is_one(
+    config: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The model's Download button does not bring the program; this button does."""
+    installed = tmp_path / "bin" / "no-such-whisper-cli"
+    brew = tmp_path / "brew"
+    brew.write_text(
+        f'#!/bin/sh\n[ "$1 $2" = "install whisper-cpp" ] || exit 9\n'
+        f'mkdir -p "{installed.parent}" && printf "#!/bin/sh\\n" > "{installed}" '
+        f'&& chmod +x "{installed}"\n'
+    )
+    brew.chmod(0o755)
+
+    def find(name: str) -> str | None:
+        if name == "brew":
+            return str(brew)
+        return str(installed) if name == installed.name and installed.exists() else None
+
+    monkeypatch.setattr(setup_check, "find_program", find)
+    setup = Setup(config)
+    row = rows(setup)["whisper_cli"]
+    assert (row["action"], row["action_label"]) == ("brew", "Install with Homebrew")
+    setup.install_whisper()
+    setup.wait()
+    row = rows(setup)["whisper_cli"]
+    assert row["ok"] and row["error"] == "" and row["action"] == ""
+
+
+def test_a_failed_homebrew_install_is_reported(
+    config: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    brew = tmp_path / "brew"
+    brew.write_text("#!/bin/sh\necho 'Error: no bottle available' >&2\nexit 1\n")
+    brew.chmod(0o755)
+    monkeypatch.setattr(
+        setup_check, "find_program", lambda name: str(brew) if name == "brew" else None
+    )
+    setup = Setup(config)
+    setup.install_whisper()
+    setup.wait()
+    row = rows(setup)["whisper_cli"]
+    assert row["error"] == "Error: no bottle available" and not row["ok"]

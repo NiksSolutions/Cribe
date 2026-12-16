@@ -48,8 +48,10 @@ def test_setup_command_lists_what_is_missing(
     )
     assert cli.main(["--config", str(config), "setup"]) == 1
     out = capsys.readouterr().out
-    assert f"MISSING  Whisper model: {tmp_path / 'no-model.bin'}" in out
-    assert "ok       Whisper program (whisper.cpp): sh" in out
+    assert (
+        f"MISSING  Transcription model (whisper large-v3-turbo): {tmp_path / 'no-model.bin'}" in out
+    )
+    assert "ok       Transcription program (whisper.cpp): sh" in out
     assert "MISSING  microphone permission: unknown" in out
 
 

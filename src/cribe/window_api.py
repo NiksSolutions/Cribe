@@ -240,6 +240,10 @@ class WindowApi:
         self._setup.download(key)
         return self.setup()
 
+    def install_whisper(self) -> dict[str, Any]:
+        self._setup.install_whisper()
+        return self.setup()
+
     def build_helper(self) -> dict[str, Any]:
         self._setup.build_helper()
         return self.setup()

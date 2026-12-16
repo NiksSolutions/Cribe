@@ -175,6 +175,7 @@ let view = "meetings";
 let selected = null;     // file name of the meeting shown
 let lastStatus = {};
 let setupReady = true;   // until the first check says otherwise
+let setupMissing = "";
 let ticks = 0;
 const audio = new Audio();
 
@@ -231,7 +232,7 @@ function showStatus(status) {
     toggle.disabled = false;
   } else {
     $("state").textContent = "Ready";
-    $("detail").textContent = setupReady ? "" : "Something is missing: see Setup.";
+    $("detail").textContent = setupReady ? "" : `${setupMissing}: see Setup.`;
     toggle.disabled = false;
     if (status.left_over && status.left_over.length) {
       left.hidden = false;
@@ -485,6 +486,9 @@ const PERMISSIONS = [
 
 function markSetup(state) {
   setupReady = state.ready;
+  const missing = state.components.filter((part) => !part.ok).map((part) => part.title)
+    .concat(PERMISSIONS.filter(([key]) => !["granted", "unknown"].includes(state.permissions[key])).map(([, title]) => `${title} permission`));
+  setupMissing = missing.length > 1 ? `${missing[0]} and ${missing.length - 1} more missing` : `${missing[0]} is missing`;
   $("tab-setup").classList.toggle("todo", !state.ready);
 }
 
@@ -512,7 +516,8 @@ async function showSetup() {
   ], [
     part.busy ? el("span", { class: "soft small" }, part.busy) : null,
     part.action && !part.busy ? el("button", { class: "primary",
-      onclick: () => act(part.action === "build" ? api.build_helper() : api.download(part.key)) }, part.action_label) : null,
+      onclick: () => act(part.action === "build" ? api.build_helper()
+        : part.action === "brew" ? api.install_whisper() : api.download(part.key)) }, part.action_label) : null,
   ]));
 
   const permissions = PERMISSIONS.map(([key, title, without]) => {

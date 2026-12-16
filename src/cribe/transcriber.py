@@ -66,7 +66,10 @@ class WhisperCpp:
                     command, capture_output=True, text=True, encoding="utf-8", errors="replace"
                 )
             except FileNotFoundError as error:
-                raise TranscriberError(f"cannot run '{self.cli}': not found") from error
+                raise TranscriberError(
+                    f"The whisper program ('{self.cli}') is not installed. Install it on the "
+                    "Setup page, then process the recording again: it has been kept."
+                ) from error
             result = out.with_suffix(".json")
             if done.returncode != 0 or not result.exists():
                 detail = done.stderr.strip() or f"exit code {done.returncode}"
