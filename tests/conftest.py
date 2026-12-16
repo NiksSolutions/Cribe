@@ -34,7 +34,7 @@ def recording(tmp_path: Path) -> Path:
     folder.mkdir()
     write_wav(folder / "mic.wav", 52 * 60, rate=100)
     write_wav(folder / "system.wav", 52 * 60, rate=100)
-    (folder / "session.json").write_text(json.dumps({"start": "2026-12-15T14:00:00+01:00"}))
+    (folder / "session.json").write_text(json.dumps({"start": "2026-12-15T14:00:00"}))
     return folder
 
 

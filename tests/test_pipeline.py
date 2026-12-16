@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from conftest import FakeTranscriber, seg
 
 from cribe.config import Config
@@ -137,3 +138,25 @@ def test_progress_names_each_step(recording: Path, tmp_path: Path) -> None:
         "Transcribing your track (1 of 3)",
         "Transcribing the other participants (2 of 3)",
     ]
+
+
+def test_a_start_with_a_time_zone_is_shown_in_this_computers_time(
+    recording: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    (recording / "session.json").write_text('{"start": "2026-12-15T14:00:00+01:00"}')
+    fake = FakeTranscriber(
+        {
+            "mic.wav": TrackTranscript(segments=[], language="de"),
+            "system.wav": TrackTranscript(segments=[], language="de"),
+        }
+    )
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        path = process(recording, Config(output_dir=tmp_path / "out"), fake)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert path.name == "2026-12-15 0800.md"
