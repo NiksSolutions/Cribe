@@ -9,6 +9,7 @@ later.
 import json
 import math
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -101,21 +102,47 @@ def _pending_file(config: Config, transcript: Path) -> Path:
     return config.voices_dir / _PENDING_DIR / f"{transcript.stem}.json"
 
 
+def _clip_dir(config: Config, transcript: Path) -> Path:
+    return config.voices_dir / _PENDING_DIR / transcript.stem
+
+
+def clip_file(config: Config, transcript: Path, label: str) -> Path:
+    """Where the short voice sample of an unnamed speaker is kept."""
+    return _clip_dir(config, transcript) / f"{label}.wav"
+
+
 def save_pending(
     config: Config,
     transcript: Path,
     fingerprints: dict[str, list[float]],
     uncertain: dict[str, str],
+    clips: dict[str, bytes] | None = None,
 ) -> None:
+    """Note the transcript's unnamed speakers; `clips` are WAV files by label.
+
+    Without `clips` the clips already there are kept for the speakers that remain.
+    """
     file = _pending_file(config, transcript)
+    folder = _clip_dir(config, transcript)
+    if clips is not None:
+        shutil.rmtree(folder, ignore_errors=True)
     if not fingerprints:
         file.unlink(missing_ok=True)
+        shutil.rmtree(folder, ignore_errors=True)
         return
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(
         json.dumps({"fingerprints": fingerprints, "uncertain": uncertain}, ensure_ascii=False),
         encoding="utf-8",
     )
+    for label, audio in (clips or {}).items():
+        folder.mkdir(parents=True, exist_ok=True)
+        clip_file(config, transcript, label).write_bytes(audio)
+
+
+def dismiss_pending(config: Config, transcript: Path) -> None:
+    """Forget the transcript's unnamed speakers: fingerprints and clips."""
+    save_pending(config, transcript, {}, {})
 
 
 def load_pending(config: Config, transcript: Path) -> tuple[dict[str, list[float]], dict[str, str]]:
@@ -152,4 +179,5 @@ def name_speaker(transcript: Path, label: str, name: str, config: Config) -> Non
 
     open_library(config).add(name, fingerprints.pop(label))
     uncertain.pop(label, None)
+    clip_file(config, transcript, label).unlink(missing_ok=True)
     save_pending(config, transcript, fingerprints, uncertain)

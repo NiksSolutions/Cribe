@@ -1,0 +1,103 @@
+"""Lets the window control the recording that the menu bar app owns.
+
+A Unix socket in the recordings folder, open to the user only. One JSON object
+per line in, one out. Commands: status, start, stop, retry.
+"""
+
+import json
+import socket
+import threading
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from cribe.config import Config
+from cribe.recordings import LeftOver
+from cribe.session import Session
+
+
+def socket_path(config: Config) -> Path:
+    return config.recordings_dir / ".control.sock"
+
+
+class ControlServer:
+    def __init__(self, path: Path, session: Session, left_over: Callable[[], list[LeftOver]]):
+        self._path = path
+        self._session = session
+        self._left_over = left_over
+        self._socket: socket.socket | None = None
+
+    def start(self) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.unlink(missing_ok=True)  # left behind by a killed app
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(str(self._path))
+        self._path.chmod(0o600)
+        server.listen()
+        self._socket = server
+        threading.Thread(target=self._serve, args=(server,), daemon=True).start()
+
+    def close(self) -> None:
+        if self._socket:
+            self._socket.close()
+            self._socket = None
+            self._path.unlink(missing_ok=True)
+
+    def _serve(self, server: socket.socket) -> None:
+        while True:
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                return  # closed
+            with connection:
+                try:
+                    request = json.loads(connection.makefile("r", encoding="utf-8").readline())
+                    reply = self.handle(request.get("command", ""))
+                except (ValueError, OSError):
+                    reply = {"error": "bad request"}
+                try:
+                    connection.sendall((json.dumps(reply) + "\n").encode())
+                except OSError:
+                    pass
+
+    def handle(self, command: str) -> dict[str, Any]:
+        session = self._session
+        if command == "start":
+            # The window asked the consent question before it sent this.
+            session.start(lambda: True)
+        elif command == "stop":
+            session.stop()
+        elif command == "retry":
+            left = self._left_over()
+            if left:
+                session.process_existing(left[0].folder)
+        elif command != "status":
+            return {"error": f"unknown command '{command}'"}
+        return self.status()
+
+    def status(self) -> dict[str, Any]:
+        session = self._session
+        state = session.state
+        since = session.recording_since
+        idle = state.value == "idle"
+        return {
+            "state": state.value,
+            "seconds": int((datetime.now() - since).total_seconds()) if since else 0,
+            "progress": session.progress,
+            "left_over": [left.label for left in self._left_over()] if idle else [],
+            "last_transcript": session.last_transcript.name if session.last_transcript else None,
+        }
+
+
+def send(path: Path, command: str, timeout: float = 2.0) -> dict[str, Any] | None:
+    """Ask the menu bar app; None when it is not running."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(timeout)
+            client.connect(str(path))
+            client.sendall((json.dumps({"command": command}) + "\n").encode())
+            reply: dict[str, Any] = json.loads(client.makefile("r", encoding="utf-8").readline())
+            return reply
+    except (OSError, ValueError):
+        return None

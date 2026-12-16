@@ -1,0 +1,106 @@
+import shutil
+import stat
+import tempfile
+import threading
+from collections.abc import Iterator
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from cribe.config import Config
+from cribe.control import ControlServer, send, socket_path
+from cribe.recordings import LeftOver
+from cribe.session import Session
+from cribe.window_api import WindowApi
+
+
+class FakeRecording:
+    def stop(self) -> Path:
+        return Path("/recordings/now")
+
+
+class World:
+    def __init__(self) -> None:
+        self.release = threading.Event()
+        self.release.set()
+        self.processed: list[Path] = []
+        self.left: list[LeftOver] = []
+        self.session = Session(start=lambda on_waiting: FakeRecording(), process=self.process)
+
+    def process(self, folder: Path, on_progress) -> Path:
+        on_progress("Transcribing your track (1 of 3)")
+        self.release.wait(5)
+        self.processed.append(folder)
+        return Path("/out/2026-12-15 1400.md")
+
+
+@pytest.fixture
+def world() -> World:
+    return World()
+
+
+@pytest.fixture
+def api(world: World) -> Iterator[WindowApi]:
+    # Unix socket paths are short: pytest's temporary folders are too deep.
+    root = Path(tempfile.mkdtemp(prefix="cribe", dir="/tmp"))
+    config = Config(recordings_dir=root)
+    server = ControlServer(socket_path(config), world.session, lambda: world.left)
+    server.start()
+    yield WindowApi(config, root / "config.toml")
+    server.close()
+    shutil.rmtree(root)
+
+
+def test_status_start_stop_from_the_window(api: WindowApi, world: World) -> None:
+    assert api.status() == {
+        "app_running": True,
+        "state": "idle",
+        "seconds": 0,
+        "progress": "",
+        "left_over": [],
+        "last_transcript": None,
+    }
+    api.start_recording()
+    world.session.wait()
+    assert api.status()["state"] == "recording"
+
+    world.release.clear()
+    assert api.stop_recording()["state"] == "processing"
+    for _ in range(100):
+        if api.status()["progress"]:
+            break
+        threading.Event().wait(0.01)
+    assert api.status()["progress"] == "Transcribing your track (1 of 3)"
+    world.release.set()
+    world.session.wait()
+    assert api.status()["last_transcript"] == "2026-12-15 1400.md"
+
+
+def test_commands_in_the_wrong_state_are_ignored(api: WindowApi, world: World) -> None:
+    assert api.stop_recording()["state"] == "idle"
+    api.start_recording()
+    world.session.wait()
+    api.start_recording()
+    world.session.wait()
+    assert api.status()["state"] == "recording"
+
+
+def test_left_over_recordings_are_listed_and_processed(api: WindowApi, world: World) -> None:
+    world.left = [LeftOver(Path("/recordings/old"), datetime(2026, 12, 15, 14, 0), None)]
+    assert api.status()["left_over"] == ["Unfinished recording from 15.12.2026 14:00"]
+    api.process_left_over()
+    world.session.wait()
+    assert world.processed == [Path("/recordings/old")]
+
+
+def test_the_socket_is_for_the_user_only_and_gone_after_close(world: World) -> None:
+    root = Path(tempfile.mkdtemp(prefix="cribe", dir="/tmp"))
+    path = root / ".control.sock"
+    server = ControlServer(path, world.session, lambda: [])
+    server.start()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert send(path, "nonsense") == {"error": "unknown command 'nonsense'"}
+    server.close()
+    assert not path.exists() and send(path, "status") is None
+    shutil.rmtree(root)

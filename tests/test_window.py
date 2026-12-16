@@ -1,0 +1,220 @@
+import wave
+from pathlib import Path
+
+import pytest
+from conftest import FakeTranscriber, seg, write_wav
+from test_speakers import FakeSpeakers
+
+from cribe.config import Config, load_config
+from cribe.pipeline import process
+from cribe.speakers import SpeakerSpan
+from cribe.transcriber import TrackTranscript
+from cribe.voices import clip_file, open_library
+from cribe.window_api import WindowApi
+
+ANNA, BEN = [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]
+
+
+@pytest.fixture
+def config(tmp_path: Path) -> Config:
+    return Config(output_dir=tmp_path / "out", voices_dir=tmp_path / "voices", user_name="Kim")
+
+
+@pytest.fixture
+def api(config: Config, tmp_path: Path) -> WindowApi:
+    return WindowApi(config, tmp_path / "config.toml")
+
+
+def meeting(tmp_path: Path, config: Config, day: int = 15, known: bool = False) -> Path:
+    """A meeting with two remote voices, 20 seconds of audio on the system track."""
+    folder = tmp_path / f"rec{day}"
+    folder.mkdir()
+    write_wav(folder / "mic.wav", 20, rate=1000)
+    write_wav(folder / "system.wav", 20, rate=1000)
+    (folder / "session.json").write_text(f'{{"start": "2026-12-{day}T14:00:00"}}')
+    transcriber = FakeTranscriber(
+        {
+            "mic.wav": TrackTranscript([seg(0, 1, "Hallo zusammen.")], "de"),
+            "system.wav": TrackTranscript(
+                [
+                    seg(2, 4, "Kurz."),
+                    seg(5, 17, "Eine deutlich längere Antwort."),
+                    seg(18, 19, "Ja."),
+                ],
+                "de",
+            ),
+        }
+    )
+    speakers = FakeSpeakers(
+        [SpeakerSpan(2, 4, 0), SpeakerSpan(5, 17, 1), SpeakerSpan(18, 19, 0)], {0: ANNA, 1: BEN}
+    )
+    if known:
+        open_library(config).add("Anna Meier", ANNA)
+    return process(folder, config, transcriber, speakers, open_library(config))
+
+
+def test_meetings_are_listed_newest_first_and_other_files_ignored(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    assert api.meetings() == []
+    meeting(tmp_path, config, day=14)
+    meeting(tmp_path, config, day=15)
+    (config.output_dir / "notes.md").write_text("# just a note\n")
+    (config.output_dir / "other.md").write_text("---\ntags: [x]\n---\nNot ours.\n")
+    listed = api.meetings()
+    assert [m["file"] for m in listed] == ["2026-12-15 1400.md", "2026-12-14 1400.md"]
+    assert listed[0] == {
+        "file": "2026-12-15 1400.md",
+        "date": "15.12.2026",
+        "start": "14:00",
+        "duration_min": 0,
+        "speakers": ["Kim", "Speaker 1", "Speaker 2"],
+        "warnings": [],
+        "unnamed": 2,
+    }
+
+
+def test_a_meeting_shows_its_turns_and_unnamed_speakers(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    path = meeting(tmp_path, config)
+    shown = api.meeting(path.name)
+    assert shown["turns"][1] == {"time": "00:00:02", "speaker": "Speaker 1", "text": "Kurz."}
+    assert shown["unnamed_speakers"] == [
+        {"label": "Speaker 1", "sample": "Kurz.", "candidate": "", "has_clip": True},
+        {
+            "label": "Speaker 2",
+            "sample": "Eine deutlich längere Antwort.",
+            "candidate": "",
+            "has_clip": True,
+        },
+    ]
+
+
+def test_file_names_outside_the_output_folder_are_refused(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    meeting(tmp_path, config)
+    (tmp_path / "secret.md").write_text("---\ncribe_version: 1\n---\n")
+    for name in ("../secret.md", str(tmp_path / "secret.md"), "missing.md", "notes.txt"):
+        with pytest.raises(ValueError):
+            api.meeting(name)
+        with pytest.raises(ValueError):
+            api.clip(name, "Speaker 1")
+
+
+def test_clip_is_the_longest_stretch_capped_at_eight_seconds(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    path = meeting(tmp_path, config)
+
+    def seconds(label: str) -> float:
+        with wave.open(str(clip_file(config, path, label)), "rb") as clip:
+            return clip.getnframes() / clip.getframerate()
+
+    assert seconds("Speaker 1") == pytest.approx(2.0)  # 2-4, not the shorter 18-19
+    assert seconds("Speaker 2") == pytest.approx(8.0)  # 12 seconds long, capped
+    assert api.clip(path.name, "Speaker 1").startswith("data:audio/wav;base64,UklGR")
+    assert api.clip(path.name, "Speaker 9") == ""
+
+
+def test_known_speakers_get_no_clip(api: WindowApi, config: Config, tmp_path: Path) -> None:
+    path = meeting(tmp_path, config, known=True)
+    shown = api.meeting(path.name)
+    assert shown["speakers"] == ["Kim", "Anna Meier", "Speaker 1"]
+    assert [s["label"] for s in shown["unnamed_speakers"]] == ["Speaker 1"]
+    assert not clip_file(config, path, "Anna Meier").exists()
+
+
+def test_naming_in_the_window_renames_remembers_and_removes_the_clip(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    path = meeting(tmp_path, config)
+    shown = api.name_speaker(path.name, "Speaker 2", "Ben Roth")
+    assert shown["speakers"] == ["Kim", "Speaker 1", "Ben Roth"]
+    assert [s["label"] for s in shown["unnamed_speakers"]] == ["Speaker 1"]
+    assert not clip_file(config, path, "Speaker 2").exists()
+    assert clip_file(config, path, "Speaker 1").exists()
+    assert api.voices() == ["Ben Roth"]
+    assert api.meetings()[0]["unnamed"] == 1
+    assert "error" in api.name_speaker(path.name, "Speaker 2", "Again")
+    assert "error" in api.name_speaker(path.name, "Speaker 1", "  ")
+
+
+def test_dismiss_removes_fingerprints_and_clips_but_not_labels(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    path = meeting(tmp_path, config)
+    shown = api.dismiss_unnamed(path.name)
+    assert shown["unnamed_speakers"] == [] and "Speaker 1" in shown["speakers"]
+    assert [p for p in (config.voices_dir / "pending").rglob("*") if p.is_file()] == []
+
+
+def test_forget_voice(api: WindowApi, config: Config) -> None:
+    open_library(config).add("Anna Meier", ANNA)
+    assert api.forget_voice("Anna Meier") == []
+
+
+def test_settings_show_every_setting_with_help(api: WindowApi) -> None:
+    rows = {row["name"]: row for row in api.settings()}
+    assert rows["user_name"] == {
+        "name": "user_name",
+        "kind": "text",
+        "value": "Kim",
+        "default": "Me",
+        "help": "Your name in the transcript: everything on the microphone track.",
+    }
+    assert rows["keep_audio"]["kind"] == "bool" and rows["keep_audio"]["value"] is False
+    assert rows["match_threshold"]["kind"] == "number"
+
+
+def test_saved_settings_are_read_back_and_defaults_left_out(api: WindowApi, tmp_path: Path) -> None:
+    values = {row["name"]: row["default"] for row in api.settings()}
+    values |= {"user_name": 'Kim "K" Muster', "keep_audio": True, "match_threshold": 0.7}
+    values["output_dir"] = "~/Meetings"
+    assert api.save_settings(values) == {"ok": True}
+    file = tmp_path / "config.toml"
+    assert sorted(line.split(" = ")[0] for line in file.read_text().splitlines()) == [
+        "keep_audio",
+        "match_threshold",
+        "output_dir",
+        "user_name",
+    ]
+    config = load_config(file)
+    assert config.user_name == 'Kim "K" Muster' and config.keep_audio is True
+    assert config.match_threshold == 0.7 and config.output_dir == Path.home() / "Meetings"
+    assert {row["name"]: row["value"] for row in api.settings()}["user_name"] == 'Kim "K" Muster'
+
+
+@pytest.mark.parametrize(
+    ("change", "named"),
+    [
+        ({"match_threshold": "high"}, "match_threshold"),
+        ({"ask_threshold": 1.5}, "ask_threshold"),
+        ({"user_name": ""}, "user_name"),
+        ({"keep_audio": "yes"}, "keep_audio"),
+    ],
+)
+def test_invalid_settings_are_refused_and_nothing_is_written(
+    api: WindowApi, tmp_path: Path, change: dict, named: str
+) -> None:
+    result = api.save_settings(change)
+    assert named in result["error"]
+    assert not (tmp_path / "config.toml").exists()
+
+
+def test_without_the_menu_bar_app_the_status_says_so(api: WindowApi) -> None:
+    assert api.status() == {"app_running": False}
+    assert api.start_recording() == {"app_running": False}
+
+
+def test_the_page_only_uses_what_the_api_offers() -> None:
+    """Every `api.something(` in the page is a method of WindowApi."""
+    import re
+
+    from cribe.window import PAGE
+
+    called = set(re.findall(r"\bapi\.(\w+)\(", PAGE.read_text(encoding="utf-8")))
+    offered = {name for name in dir(WindowApi) if not name.startswith("_")}
+    assert called and called <= offered
+    assert "Have all participants agreed to being recorded?" in PAGE.read_text(encoding="utf-8")

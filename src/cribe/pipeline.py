@@ -1,5 +1,6 @@
 """Turns a recording folder (mic and system track) into a transcript file."""
 
+import io
 import json
 import re
 import wave
@@ -26,6 +27,10 @@ from cribe.voices import VoiceLibrary, save_pending
 _NON_SPEECH = re.compile(r"^(\[.*\]|\(.*\)|\*.*\*)$")
 
 
+# Length of the voice sample kept for naming an unknown speaker.
+CLIP_SECONDS = 8.0
+
+
 class RecordingError(Exception):
     pass
 
@@ -37,6 +42,8 @@ class PipelineResult:
     fingerprints: dict[str, list[float]]
     # Numbered speakers who may be a known person: label -> that person's name.
     uncertain: dict[str, str]
+    # Where on the system track each still numbered speaker is best heard: (start, end).
+    clip_spans: dict[str, tuple[float, float]]
 
 
 def process(
@@ -58,7 +65,11 @@ def process(
         config.output_dir.mkdir(parents=True, exist_ok=True)
         path = config.output_dir / result.transcript.file_name
         path.write_text(render(result.transcript), encoding="utf-8")
-        save_pending(config, path, result.fingerprints, result.uncertain)
+        clips = {
+            label: _cut(recording / SYSTEM_TRACK, start, end)
+            for label, (start, end) in result.clip_spans.items()
+        }
+        save_pending(config, path, result.fingerprints, result.uncertain, clips)
     except Exception as error:
         if recording.is_dir():
             mark_failed(recording, config, str(error))
@@ -95,6 +106,7 @@ def transcribe_recording(
     warnings: list[str] = []
     fingerprints: dict[str, list[float]] = {}
     uncertain: dict[str, str] = {}
+    clip_spans: dict[str, tuple[float, float]] = {}
     labelled = [(s, config.user_name) for s in mic_result.segments]
     if speakers is None or not system_segments:
         labelled += [(s, "Speaker 1") for s in system_segments]
@@ -118,6 +130,11 @@ def transcribe_recording(
             labels[number] = f"Speaker {len(labels) - len(names.keys() & labels.keys()) + 1}"
             if number in diarization.fingerprints:
                 fingerprints[labels[number]] = diarization.fingerprints[number]
+                own = [span for span in diarization.spans if span.speaker == number]
+                if own:
+                    longest = max(own, key=lambda span: span.end - span.start)
+                    end = min(longest.end, longest.start + CLIP_SECONDS)
+                    clip_spans[labels[number]] = (longest.start, end)
             if number in candidates:
                 uncertain[labels[number]] = candidates[number]
         labelled += [(s, labels[_speaker_of(s, diarization)]) for s in system_segments]
@@ -134,7 +151,7 @@ def transcribe_recording(
     transcript = Transcript(
         start=start, end=start + duration, languages=languages, turns=turns, warnings=warnings
     )
-    return PipelineResult(transcript, fingerprints, uncertain)
+    return PipelineResult(transcript, fingerprints, uncertain, clip_spans)
 
 
 def _recognise(
@@ -190,6 +207,17 @@ def _speaker_of(segment: Segment, diarization: Diarization) -> int:
 
 def audio_seconds(recording: Path) -> float:
     return max(_seconds(recording / MIC_TRACK), _seconds(recording / SYSTEM_TRACK))
+
+
+def _cut(track: Path, start: float, end: float) -> bytes:
+    """The stretch of the track between two times, as a WAV file."""
+    out = io.BytesIO()
+    with wave.open(str(track), "rb") as audio, wave.open(out, "wb") as clip:
+        rate = audio.getframerate()
+        clip.setparams(audio.getparams())
+        audio.setpos(min(int(start * rate), audio.getnframes()))
+        clip.writeframes(audio.readframes(int((end - start) * rate)))
+    return out.getvalue()
 
 
 def _is_speech(segment: Segment) -> bool:

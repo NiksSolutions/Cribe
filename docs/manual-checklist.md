@@ -29,3 +29,18 @@ Start it with `.venv/bin/cribe`.
 - [ ] Answer Later instead: the menu keeps an item "Process: Unfinished recording from ...", and it works.
 - [ ] After a failed transcription (wrong model path) the menu offers "Process: Recording from ... (failed)". Fix the path, restart the app, use the item: the transcript is written and the recording folder is gone.
 - [ ] After a normal recording the recording folder is gone; with `keep_audio = true` it stays.
+
+## Window
+
+Open it with "Open Cribe" in the menu bar (or `.venv/bin/cribe window`).
+
+- [ ] The window shows the meetings on the left, newest first, and the selected transcript on the right; it follows the system's light or dark appearance.
+- [ ] "Open in editor" and "Show in Finder" work.
+- [ ] A meeting with unnamed speakers shows "Who is this?". The play button plays the voice. Typing a name and Save renames the speaker in the transcript below and in the file, and the "unnamed" badge counts down.
+- [ ] "Leave unnamed" removes the panel; the folder `voices/pending` holds nothing for that meeting any more.
+- [ ] Voices lists the people named so far; Forget removes one.
+- [ ] Settings: change your name, Save, restart Cribe: the next transcript uses the new name. A threshold of 2 is refused with a message.
+- [ ] Start recording in the window asks the consent question; Cancel does nothing; Yes turns the menu bar red too. Stop in either place stops both.
+- [ ] While the transcript is written the window names the step; when it is done the new meeting appears and is selected.
+- [ ] With the menu bar app quit, `cribe window` still opens; the record button is greyed out and says the recorder is not running.
+- [ ] Closing the window during a recording does not stop the recording.

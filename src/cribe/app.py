@@ -1,6 +1,7 @@
 """The menu bar app: a thin layer over Session."""
 
 import subprocess
+import sys
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 import rumps
 
 from cribe.config import Config
+from cribe.control import ControlServer, socket_path
 from cribe.pipeline import process
 from cribe.recorder import start_recording
 from cribe.recordings import LeftOver, unfinished_recordings
@@ -58,10 +60,17 @@ def make_session(config: Config) -> Session:
 
 
 class CribeApp(rumps.App):  # type: ignore[misc]
-    def __init__(self, session: Session, config: Config) -> None:
+    def __init__(self, session: Session, config: Config, config_path: Path) -> None:
         super().__init__(_IDLE_TITLE, quit_button=None)
         self.session = session
         self.config = config
+        self.config_path = config_path
+        self.window: subprocess.Popen[bytes] | None = None
+        # The window controls the recording through this.
+        self.control = ControlServer(
+            socket_path(config), session, lambda: unfinished_recordings(config)
+        )
+        self.control.start()
         self.left_over: list[LeftOver] = []
         self.asked_about_left_over = False
         self.retry = rumps.MenuItem("No unfinished recordings")
@@ -72,6 +81,7 @@ class CribeApp(rumps.App):  # type: ignore[misc]
             self.toggle,
             self.status,
             None,
+            rumps.MenuItem("Open Cribe", callback=self.on_open_window),
             self.open_last,
             self.retry,
             None,
@@ -91,6 +101,15 @@ class CribeApp(rumps.App):  # type: ignore[misc]
         if self.session.last_transcript:
             subprocess.run(["open", str(self.session.last_transcript)])
 
+    def on_open_window(self, _: object) -> None:
+        """The window is its own process: closing it never touches a recording."""
+        # A window that is open already may be buried under others. It holds nothing
+        # worth keeping, so it is replaced by a new one, which opens in front.
+        if self.window and self.window.poll() is None:
+            self.window.terminate()
+        command = [sys.executable, "-m", "cribe.cli", "--config", str(self.config_path), "window"]
+        self.window = subprocess.Popen(command)
+
     def on_retry(self, _: object) -> None:
         if self.left_over:
             self.session.process_existing(self.left_over[0].folder)
@@ -98,6 +117,9 @@ class CribeApp(rumps.App):  # type: ignore[misc]
 
     def on_quit(self, _: object) -> None:
         self.session.shutdown()
+        self.control.close()
+        if self.window and self.window.poll() is None:
+            self.window.terminate()
         rumps.quit_application()
 
     def refresh(self, _: object) -> None:
@@ -148,5 +170,5 @@ class CribeApp(rumps.App):  # type: ignore[misc]
             rumps.alert(title="Cribe", message=error, ok="OK")
 
 
-def run(config: Config) -> None:
-    CribeApp(make_session(config), config).run()
+def run(config: Config, config_path: Path) -> None:
+    CribeApp(make_session(config), config, config_path).run()

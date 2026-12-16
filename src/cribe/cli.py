@@ -68,6 +68,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help="config file")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("app", help="run the menu bar app (the default)")
+    commands.add_parser("window", help="open the window: meetings, voices, settings")
     commands.add_parser("record", help="record until Ctrl-C, then write the transcript")
     name = commands.add_parser("name", help="give a numbered speaker in a transcript a name")
     name.add_argument("transcript", type=Path)
@@ -86,7 +87,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command in (None, "app"):
         from cribe.app import run  # imported late: the commands work without the app's libraries
 
-        run(config)
+        run(config, args.config)
+        return 0
+    if args.command == "window":
+        from cribe.window import run as run_window
+
+        run_window(config, args.config)
         return 0
     if args.command == "name":
         try:
@@ -135,4 +141,4 @@ def process_main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(process_main())
+    sys.exit(main())

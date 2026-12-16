@@ -18,7 +18,8 @@ make check     # linter, type check, tests
 ## Use
 
 ```sh
-.venv/bin/cribe                             # the menu bar app: Start, Stop, open the last transcript
+.venv/bin/cribe                             # the menu bar app: Start, Stop, Open Cribe (the window)
+.venv/bin/cribe window                      # the window alone: meetings, voices, settings
 .venv/bin/cribe record                      # record until Ctrl-C, then transcribe
 .venv/bin/cribe-process <recording folder>  # transcribe a recording again
 ```
@@ -28,6 +29,12 @@ Every Start in the menu bar app asks whether all participants have agreed to bei
 Cribe captures your microphone and the system audio as two tracks. Wear headphones: on speakers the others end up on your track too. The first run asks for two permissions, microphone and "Screen & System Audio Recording" (macOS has no narrower permission for system audio; Cribe does not keep any picture).
 
 The others on the call appear as `Speaker 1`, `Speaker 2`, ... in order of first appearance. Without the speaker models they are all `Speaker 1` and the transcript carries `warnings: [speakers not separated]`.
+
+### The window
+
+"Open Cribe" in the menu bar opens a window with your past meetings, the speakers still to be named (play a short clip of the voice, type the name), the people Cribe knows, the settings, and the same Start and Stop as the menu bar. It is a local page in a native web view: no web server, nothing leaves the Mac. Closing it never stops a recording.
+
+For naming, Cribe keeps up to 8 seconds of each unnamed speaker's voice in `voices_dir/pending` until you name the speaker or choose "Leave unnamed".
 
 ### When something goes wrong
 
