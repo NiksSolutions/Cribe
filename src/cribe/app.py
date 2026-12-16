@@ -35,6 +35,29 @@ def _ask_consent() -> bool:
     )
 
 
+def own_command() -> list[str]:
+    """How to start Cribe again as a new process: as Cribe.app, or as the command."""
+    if getattr(sys, "frozen", None) == "macosx_app":  # running inside Cribe.app
+        from Foundation import NSBundle
+
+        return [str(NSBundle.mainBundle().executablePath())]
+    return [sys.executable, "-m", "cribe.cli"]
+
+
+def _on_reopen(show: Callable[[], None]) -> None:
+    """Call `show` when macOS asks the running app to open again."""
+    import objc
+    from rumps import rumps as internals
+
+    def applicationShouldHandleReopen_hasVisibleWindows_(  # noqa: N802 (a Cocoa name)
+        self: object, application: object, has_visible_windows: bool
+    ) -> bool:
+        show()
+        return True
+
+    objc.classAddMethods(internals.NSApp, [applicationShouldHandleReopen_hasVisibleWindows_])
+
+
 class Settings:
     """The config as it is now. Saving in the window makes the app read it again."""
 
@@ -113,6 +136,10 @@ class CribeApp(rumps.App):  # type: ignore[misc]
         ]
         self.timer = rumps.Timer(self.refresh, 1)
         self.timer.start()
+        # Opening Cribe shows its window, at the first start and whenever the app is
+        # opened again while it runs (Spotlight, Launchpad, a second double click).
+        _on_reopen(lambda: self.on_open_window(None))
+        self.on_open_window(None)
 
     def on_toggle(self, _: object) -> None:
         if self.session.state in (State.RECORDING, State.STARTING):
@@ -131,8 +158,9 @@ class CribeApp(rumps.App):  # type: ignore[misc]
         # worth keeping, so it is replaced by a new one, which opens in front.
         if self.window and self.window.poll() is None:
             self.window.terminate()
-        command = [sys.executable, "-m", "cribe.cli", "--config", str(self.settings.path), "window"]
-        self.window = subprocess.Popen(command)
+        self.window = subprocess.Popen(
+            [*own_command(), "--config", str(self.settings.path), "window"]
+        )
 
     def on_retry(self, _: object) -> None:
         if self.left_over:

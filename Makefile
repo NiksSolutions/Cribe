@@ -1,17 +1,34 @@
-.PHONY: lock setup check test capture models
+.PHONY: app app-standalone lock setup check test capture models
 
 # Installs the exact versions in constraints.txt, the ones the checks last passed with.
 setup:
 	python3.13 -m venv .venv
 	.venv/bin/pip install -q --upgrade pip
-	.venv/bin/pip install -q -c constraints.txt -e . --group dev
+	.venv/bin/pip install -q -c constraints.txt -e . --group dev --group app
 
 # Rewrites constraints.txt with the newest versions that fit pyproject.toml.
 lock:
 	rm -rf .lock-venv && python3.13 -m venv .lock-venv
-	.lock-venv/bin/pip install -q . --group dev
+	.lock-venv/bin/pip install -q . --group dev --group app
 	{ sed -n '/^#/p' constraints.txt; .lock-venv/bin/pip freeze --exclude cribe; } > constraints.new
 	mv constraints.new constraints.txt && rm -rf .lock-venv
+
+# Cribe.app in /Applications: start Cribe from Spotlight, Launchpad or the Dock.
+# The app runs the code in this folder with this .venv, so both have to stay where
+# they are; after moving the folder, run `make app` again. Changes to the code
+# apply at the next start of the app, without rebuilding.
+APP_DIR ?= /Applications
+app: capture
+	rm -rf build dist
+	cd packaging && ../.venv/bin/python setup.py -q py2app --alias --dist-dir ../dist --bdist-base ../build
+	rm -rf "$(APP_DIR)/Cribe.app" && ditto dist/Cribe.app "$(APP_DIR)/Cribe.app"
+	@echo "Installed $(APP_DIR)/Cribe.app"
+
+# A Cribe.app that carries Python and every library, for copying to another Mac.
+app-standalone: capture
+	rm -rf build dist
+	cd packaging && ../.venv/bin/python setup.py -q py2app --dist-dir ../dist --bdist-base ../build
+	@echo "Built dist/Cribe.app"
 
 # The native helper that records microphone and system audio.
 capture:

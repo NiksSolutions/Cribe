@@ -84,6 +84,8 @@ def start_recording(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     assert process.stdout and process.stderr
     on_abortable(process.kill)
@@ -104,7 +106,7 @@ def start_recording(
 
     # The start is noted now, not before: a permission question can take minutes.
     start = now().isoformat(timespec="seconds")
-    (folder / SESSION_FILE).write_text(json.dumps({"start": start}))
+    (folder / SESSION_FILE).write_text(json.dumps({"start": start}), encoding="utf-8")
     return Recording(folder, process)
 
 

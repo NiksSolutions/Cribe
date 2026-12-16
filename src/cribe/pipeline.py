@@ -263,7 +263,7 @@ def _start_time(recording: Path, mic: Path, duration: timedelta) -> datetime:
     """The start the recorder noted, or else the audio file's age minus its length."""
     session = recording / SESSION_FILE
     if session.exists():
-        start = datetime.fromisoformat(json.loads(session.read_text())["start"])
+        start = datetime.fromisoformat(json.loads(session.read_text(encoding="utf-8"))["start"])
         # Local wall-clock time, as the user saw it on the day.
         return start.astimezone().replace(tzinfo=None) if start.tzinfo else start
     return datetime.fromtimestamp(mic.stat().st_mtime) - duration

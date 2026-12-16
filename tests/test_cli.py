@@ -36,3 +36,39 @@ def test_prints_the_transcript_path(
     out = capsys.readouterr().out.strip()
     assert out == str(tmp_path / "out" / "2026-12-15 1400.md")
     assert "**[00:00:01] Me:** Hallo." in Path(out).read_text(encoding="utf-8")
+
+
+def test_setup_command_lists_what_is_missing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = tmp_path / "config.toml"
+    config.write_text(
+        f'model_path = "{tmp_path / "no-model.bin"}"\n'
+        f'capture_helper = "{tmp_path / "no-helper"}"\nwhisper_cli = "sh"\n'
+    )
+    assert cli.main(["--config", str(config), "setup"]) == 1
+    out = capsys.readouterr().out
+    assert f"MISSING  Whisper model: {tmp_path / 'no-model.bin'}" in out
+    assert "ok       Whisper program (whisper.cpp): sh" in out
+    assert "MISSING  microphone permission: unknown" in out
+
+
+def test_process_is_also_a_command_of_cribe_itself(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Cribe.app has one program, not the separate `cribe-process`."""
+    code = cli.main(["--config", str(tmp_path / "c.toml"), "process", str(tmp_path / "nope")])
+    assert code == 1
+    assert "nope" in capsys.readouterr().err
+
+
+def test_every_program_cribe_runs_is_read_as_utf8() -> None:
+    """Started from the Finder, Cribe has no locale: text from other programs would be
+    read as ASCII, and the first umlaut in a transcript would end the transcription."""
+    import re
+
+    for source in Path(cli.__file__).parent.glob("*.py"):
+        code = source.read_text(encoding="utf-8")
+        as_text = len(re.findall(r"text=True", code))
+        as_utf8 = len(re.findall(r'text=True,\s*encoding="utf-8"', code))
+        assert as_text == as_utf8, source.name

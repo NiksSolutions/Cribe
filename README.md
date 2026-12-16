@@ -6,22 +6,35 @@ Design: `backlog/prds/cribe-v1.md`. Work in progress: `backlog/issues/`.
 
 ## Setup
 
-Needs Python 3.13 and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`brew install whisper-cpp`) with a ggml model.
+Needs Python 3.13, the Swift compiler (`xcode-select --install`) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`brew install whisper-cpp`).
 
 ```sh
 make setup     # virtual environment in .venv, with the exact versions in constraints.txt
-make models    # download the voice activity and speaker models (about 35 MB)
-make capture   # build the recording helper (needs the Swift compiler: xcode-select --install)
+make app       # build Cribe.app and put it in /Applications
+```
+
+Then open **Cribe** like any other app: Spotlight, Launchpad, or the Applications folder. Its window opens on the Setup page, which downloads the models and asks for the two permissions. Cribe lives in the menu bar; opening it again brings the window back. To start it at login, add it under System Settings > General > Login Items.
+
+The app from `make app` runs the code in this folder, so the folder has to stay where it is, and changes to the code apply at the next start. `make app-standalone` builds `dist/Cribe.app` with Python and all libraries inside (about 150 MB), for copying to another Mac. That Mac still needs whisper.cpp from Homebrew, and because the app is not signed by a registered developer, its first start needs a right click > Open (or System Settings > Privacy & Security > Open Anyway).
+
+For development:
+
+```sh
+make models    # the models, without the window
+make capture   # build the recording helper alone
 make check     # linter, type check, tests
 ```
 
 ## Use
 
+Everything is in the app. The same from a terminal:
+
 ```sh
 .venv/bin/cribe                             # the menu bar app: Start, Stop, Open Cribe (the window)
 .venv/bin/cribe window                      # the window alone: meetings, voices, settings
 .venv/bin/cribe record                      # record until Ctrl-C, then transcribe
-.venv/bin/cribe-process <recording folder>  # transcribe a recording again
+.venv/bin/cribe process <recording folder>  # transcribe a recording again
+.venv/bin/cribe setup                       # what Cribe needs, and what is missing
 ```
 
 Every Start in the menu bar app asks whether all participants have agreed to being recorded; only Yes starts it. The menu bar shows a red dot and a clock for as long as Cribe records.

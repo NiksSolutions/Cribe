@@ -57,3 +57,14 @@ Open it with "Open Cribe" in the menu bar (or `.venv/bin/cribe window`).
 - [ ] Revoke the microphone permission, press Start: while Cribe waits, the button reads Cancel; Cancel returns to Ready without an error and without a new recording folder.
 - [ ] Record twice within the same minute: the second transcript is named `... (2).md` and the first is untouched.
 - [ ] With an unfinished recording present, "Delete it instead" under the record button asks for confirmation and then removes it; Cancel keeps it.
+
+## Cribe.app
+
+After `make app`.
+
+- [ ] Cribe is found in Spotlight and Launchpad with its blue wave icon.
+- [ ] Opening it puts "Cribe" in the menu bar and shows the window. The recorder has no Dock icon; the window has one, called Cribe.
+- [ ] Opening Cribe again while it runs brings the window back; the menu bar shows one Cribe, not two.
+- [ ] On Setup, "Ask now" makes macOS ask for the microphone and for screen and system audio recording in the name of Cribe (not Terminal, not Python).
+- [ ] A recording started from the app ends in a transcript, with umlauts intact.
+- [ ] Quit Cribe in the menu bar closes the window too.

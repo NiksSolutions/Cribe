@@ -74,7 +74,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     name.add_argument("transcript", type=Path)
     name.add_argument("label", help='the speaker as written in the transcript, e.g. "Speaker 2"')
     name.add_argument("name", help="the person's name")
+    again = commands.add_parser("process", help="transcribe a recording folder")
+    again.add_argument("recording", type=Path, help="folder with mic.wav and system.wav")
     commands.add_parser("recordings", help="list recordings that have no transcript yet")
+    commands.add_parser("setup", help="show what Cribe needs and what is missing")
     voices = commands.add_parser("voices", help="list the people whose voice Cribe knows")
     voices.add_argument("--forget", metavar="NAME", help="delete this person's voice")
     args = parser.parse_args(argv)
@@ -101,6 +104,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"cribe: {error}", file=sys.stderr)
             return 1
         return 0
+    if args.command == "process":
+        return process_main([str(args.recording), "--config", str(args.config)])
+    if args.command == "setup":
+        from cribe.setup_check import Setup
+
+        setup = Setup(config)
+        rows = setup.components()
+        for row in rows:
+            print(f"{'ok     ' if row['ok'] else 'MISSING'}  {row['title']}: {row['detail']}")
+        permissions = setup.permissions()
+        for which, state in permissions.items():
+            print(f"{'ok     ' if state == 'granted' else 'MISSING'}  {which} permission: {state}")
+        complete = all(row["ok"] for row in rows) and set(permissions.values()) == {"granted"}
+        return 0 if complete else 1
     if args.command == "recordings":
         for left in unfinished_recordings(config):
             print(f"{left.label}: {left.folder}")

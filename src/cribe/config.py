@@ -1,6 +1,8 @@
 """Settings, read from one TOML file. Every setting has a default."""
 
 import json
+import os
+import shutil
 import tomllib
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
@@ -9,6 +11,17 @@ DEFAULT_CONFIG_PATH = Path.home() / ".config" / "cribe" / "config.toml"
 
 _SUPPORT = Path.home() / "Library" / "Application Support" / "Cribe"
 _MODELS = _SUPPORT / "models"
+
+
+# An app started from the Finder does not get the shell's PATH, so Homebrew's
+# folders are searched as well.
+_PROGRAM_FOLDERS = ("/opt/homebrew/bin", "/usr/local/bin")
+
+
+def find_program(name: str) -> str | None:
+    """The full path of a command line tool, or None if it is not installed."""
+    folders = os.pathsep.join([os.environ.get("PATH", os.defpath), *_PROGRAM_FOLDERS])
+    return shutil.which(name, path=folders)
 
 
 class ConfigError(Exception):

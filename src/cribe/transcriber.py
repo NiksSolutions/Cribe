@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from cribe.config import find_program
+
 
 @dataclass(frozen=True)
 class Segment:
@@ -49,7 +51,7 @@ class WhisperCpp:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"
             command = [
-                self.cli,
+                find_program(self.cli) or self.cli,
                 "-m", str(self.model_path),
                 "-f", str(audio),
                 "-l", self.language,
@@ -60,7 +62,9 @@ class WhisperCpp:
             if self.vad_model_path and self.vad_model_path.exists():
                 command += ["--vad", "-vm", str(self.vad_model_path)]
             try:
-                done = subprocess.run(command, capture_output=True, text=True)
+                done = subprocess.run(
+                    command, capture_output=True, text=True, encoding="utf-8", errors="replace"
+                )
             except FileNotFoundError as error:
                 raise TranscriberError(f"cannot run '{self.cli}': not found") from error
             result = out.with_suffix(".json")

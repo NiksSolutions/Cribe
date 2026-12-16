@@ -7,7 +7,6 @@ downloaded; the capture helper can be built where the source is at hand.
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -18,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from cribe.config import Config
+from cribe.config import Config, find_program
 
 _SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 _BUILD_SCRIPT = Path(__file__).parents[2] / "capture" / "build.sh"
@@ -104,7 +103,11 @@ def fetch(url: str, target: Path, on_percent: Callable[[int], None]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
     head = subprocess.run(
-        ["curl", "-fsSIL", "--max-time", "60", url], capture_output=True, text=True
+        ["curl", "-fsSIL", "--max-time", "60", url],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     sizes = re.findall(r"(?im)^content-length:\s*(\d+)", head.stdout)
     total = int(sizes[-1]) if sizes else 0  # the last one: after the redirects
@@ -113,6 +116,8 @@ def fetch(url: str, target: Path, on_percent: Callable[[int], None]) -> None:
         ["curl", "-fsSL", "--connect-timeout", "60", "-o", str(part), url],
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     while download.poll() is None:
         if total and part.exists():
@@ -146,7 +151,7 @@ class Setup:
     def _present(self, key: str) -> bool:
         value = getattr(self._config, key)
         if key == "whisper_cli":
-            return shutil.which(value) is not None
+            return find_program(value) is not None
         return Path(value).is_file()
 
     def _action(self, key: str) -> tuple[str, str, str]:
@@ -155,7 +160,7 @@ class Setup:
         if key == "whisper_cli":
             return "", "", "Install it in Terminal: brew install whisper-cpp"
         if key == "capture_helper":
-            if _BUILD_SCRIPT.exists() and shutil.which("swiftc"):
+            if _BUILD_SCRIPT.exists() and find_program("swiftc"):
                 return "build", "Build", ""
             return "", "", "Build it in Terminal, in Cribe's folder: make capture"
         if getattr(self._config, key) != getattr(defaults, key):
@@ -242,7 +247,13 @@ class Setup:
 
     def build_helper(self) -> None:
         def work() -> None:
-            done = subprocess.run([str(_BUILD_SCRIPT)], capture_output=True, text=True)
+            done = subprocess.run(
+                [str(_BUILD_SCRIPT)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
             if done.returncode != 0:
                 raise RuntimeError(
                     done.stderr.strip().splitlines()[-1] if done.stderr else "failed"
@@ -262,6 +273,8 @@ class Setup:
                 [str(self._config.capture_helper), flag],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
             )
             state = json.loads(done.stdout.strip().splitlines()[-1])

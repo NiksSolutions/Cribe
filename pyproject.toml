@@ -17,6 +17,8 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8", "mypy>=1.13"]
+# For building Cribe.app (`make app`).
+app = ["py2app>=0.28", "setuptools>=75"]
 
 [tool.ruff]
 line-length = 100
@@ -29,7 +31,7 @@ strict = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["sherpa_onnx", "rumps", "webview"]
+module = ["sherpa_onnx", "rumps", "webview", "Foundation", "objc"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
