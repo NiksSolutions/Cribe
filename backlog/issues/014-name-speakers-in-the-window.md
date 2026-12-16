@@ -1,6 +1,6 @@
 ---
 title: Name unnamed speakers in the window, with a clip of each voice
-status: open
+status: done
 type: afk
 blockedBy: [013-window-with-meetings]
 prd: cribe-window
@@ -17,7 +17,10 @@ A meeting with unnamed speakers shows them above the transcript: a play button, 
 - The meeting list marks meetings that still have unnamed speakers.
 - The Voices page lists known names and forgets one on request.
 
-## Blocked
+## Before it was confirmed
 Written and tested below the surface: the window API and the control channel have automated tests, the page was opened in a browser with a stand-in for the API (light and dark, no script errors), and the real window process starts without errors. Nobody has looked at the real window yet. A person has to run the "Window" section of `docs/manual-checklist.md`.
 
 In particular unproven: that the clip plays in the macOS web view (it is handed to the page as a WAV data URL).
+
+## Confirmed
+Niklas used it in a real meeting on 2026-12-16, from Cribe.app with Bluetooth headphones: recording from the menu bar and the window, both tracks in the transcript, speakers named in the window. It works.

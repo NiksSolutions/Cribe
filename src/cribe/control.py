@@ -59,7 +59,7 @@ class ControlServer:
             with connection:
                 try:
                     request = json.loads(connection.makefile("r", encoding="utf-8").readline())
-                    reply = self.handle(request.get("command", ""))
+                    reply = self.handle(request.get("command", ""), str(request.get("title", "")))
                 except (ValueError, OSError):
                     reply = {"error": "bad request"}
                 try:
@@ -67,11 +67,14 @@ class ControlServer:
                 except OSError:
                     pass
 
-    def handle(self, command: str) -> dict[str, Any]:
+    def handle(self, command: str, title: str = "") -> dict[str, Any]:
         session = self._session
         if command == "start":
             # The window asked the consent question before it sent this.
-            session.start(lambda: True)
+            if session.start(lambda: True):
+                session.set_title(title)
+        elif command == "title":
+            session.set_title(title)
         elif command == "stop":
             session.stop()
         elif command == "retry":
@@ -101,18 +104,19 @@ class ControlServer:
             "seconds": int((datetime.now() - since).total_seconds()) if since else 0,
             "progress": session.progress,
             "microphone": session.microphone if state.value == "recording" else "",
+            "title": session.title,
             "left_over": [left.label for left in self._left_over()] if idle else [],
             "last_transcript": session.last_transcript.name if session.last_transcript else None,
         }
 
 
-def send(path: Path, command: str, timeout: float = 2.0) -> dict[str, Any] | None:
+def send(path: Path, command: str, title: str = "", timeout: float = 2.0) -> dict[str, Any] | None:
     """Ask the menu bar app; None when it is not running."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.settimeout(timeout)
             client.connect(str(path))
-            client.sendall((json.dumps({"command": command}) + "\n").encode())
+            client.sendall((json.dumps({"command": command, "title": title}) + "\n").encode())
             reply: dict[str, Any] = json.loads(client.makefile("r", encoding="utf-8").readline())
             return reply
     except (OSError, ValueError):

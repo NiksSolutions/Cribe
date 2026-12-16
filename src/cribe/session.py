@@ -55,6 +55,7 @@ class Session:
         level: Callable[[Path], float] | None = None,
         clock: Callable[[], float] = time.monotonic,
         watch_every: float = 5.0,
+        note_title: Callable[[Path, str], None] = lambda folder, title: None,
     ) -> None:
         """`level` tells how loud the newest audio in a recording folder is (dBFS).
 
@@ -67,6 +68,8 @@ class Session:
         self._level = level
         self._clock = clock
         self._watch_every = watch_every
+        self._note_title = note_title
+        self._title = ""
         self._lock = threading.Lock()
         self._worker: threading.Thread | None = None
         self._recording: _Recording | None = None
@@ -96,6 +99,7 @@ class Session:
             self.state = State.STARTING
             self._abort = None
             self._cancelled = False
+            self._title = ""
         if not consent():
             self.state = State.IDLE
             return False
@@ -126,6 +130,15 @@ class Session:
         self.state = State.RECORDING
         if self._watch_every > 0:
             threading.Thread(target=self._watch, args=(recording,), daemon=True).start()
+
+    def set_title(self, title: str) -> None:
+        """The title of the meeting being recorded; it names the transcript."""
+        if self.state in (State.STARTING, State.RECORDING):
+            self._title = " ".join(title.split())
+
+    @property
+    def title(self) -> str:
+        return self._title if self.state in (State.STARTING, State.RECORDING) else ""
 
     def _waiting(self, reason: str) -> None:
         self.progress = f"Waiting for {reason}"
@@ -195,13 +208,14 @@ class Session:
                 return
             self.state = State.PROCESSING
             self._recording = None
+            title, self._title = self._title, ""
         self.recording_since = None
         self.progress = "Stopping"
         if notice:
             self._notice = self.notice = notice
         if error:
             self._error = self.last_error = error
-        self._run(lambda: self._finish(recording))
+        self._run(lambda: self._finish(recording, title))
 
     def process_existing(self, folder: Path) -> bool:
         """Write the transcript of a recording left over from a crash or a failure."""
@@ -218,9 +232,11 @@ class Session:
         self._run(lambda: self._finish(Stopped()))
         return True
 
-    def _finish(self, recording: _Recording) -> None:
+    def _finish(self, recording: _Recording, title: str = "") -> None:
         try:
             folder = recording.stop()
+            if title:
+                self._note_title(folder, title)
             path = self._process(folder, self._progress)
         except Exception as error:
             self._fail(str(error))

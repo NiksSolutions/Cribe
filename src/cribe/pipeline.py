@@ -16,11 +16,12 @@ from cribe.recordings import (
     SYSTEM_TRACK,
     mark_failed,
     mark_transcribed,
+    read_session,
     repair_wav,
 )
 from cribe.speakers import Diarization, SpeakerModel
 from cribe.transcriber import Segment, Transcriber
-from cribe.transcript import Transcript, Turn, render
+from cribe.transcript import Transcript, Turn, free_path, render
 from cribe.voices import VoiceLibrary, expire_clips, save_pending
 
 # Whisper writes sounds as "[BLANK_AUDIO]", "(Musik)", "*Applaus*": not speech.
@@ -63,7 +64,7 @@ def process(
     try:
         result = transcribe_recording(recording, config, transcriber, speakers, voices, on_progress)
         config.output_dir.mkdir(parents=True, exist_ok=True)
-        path = _free_path(config.output_dir / result.transcript.file_name)
+        path = free_path(config.output_dir / result.transcript.file_name)
         path.write_text(render(result.transcript), encoding="utf-8")
         clips = {
             label: _cut(recording / SYSTEM_TRACK, start, end)
@@ -150,7 +151,12 @@ def transcribe_recording(
     duration = timedelta(seconds=audio_seconds(recording))
     start = _start_time(recording, mic, duration)
     transcript = Transcript(
-        start=start, end=start + duration, languages=languages, turns=turns, warnings=warnings
+        start=start,
+        end=start + duration,
+        languages=languages,
+        turns=turns,
+        warnings=warnings,
+        title=read_session(recording).get("title", ""),
     )
     return PipelineResult(transcript, fingerprints, uncertain, clip_spans)
 
@@ -208,19 +214,6 @@ def _speaker_of(segment: Segment, diarization: Diarization) -> int:
 
 def audio_seconds(recording: Path) -> float:
     return max(_seconds(recording / MIC_TRACK), _seconds(recording / SYSTEM_TRACK))
-
-
-def _free_path(path: Path) -> Path:
-    """The path itself, or with " (2)", " (3)" ... if a transcript is already there.
-
-    A transcript is never overwritten: it may carry names and corrections.
-    """
-    number = 1
-    free = path
-    while free.exists():
-        number += 1
-        free = path.with_name(f"{path.stem} ({number}){path.suffix}")
-    return free
 
 
 def _cut(track: Path, start: float, end: float) -> bytes:

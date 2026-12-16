@@ -141,6 +141,7 @@
     <div class="state"><span class="dot" id="dot"></span><span id="state">Connecting …</span></div>
     <div class="detail soft small" id="detail"></div>
     <button id="toggle" class="primary" disabled>Start recording</button>
+    <button id="title" class="plain small" hidden></button>
     <button id="leftover" class="plain small" hidden></button>
     <button id="leftover-delete" class="plain small" hidden>Delete it instead</button>
     <div id="record-notice" class="soft small" hidden></div>
@@ -203,6 +204,7 @@ function showStatus(status) {
   toggle.disabled = true;
   left.hidden = true;
   $("leftover-delete").hidden = true;
+  $("title").hidden = !(status.app_running && status.state === "recording");
   const failure = $("record-error");
   failure.hidden = !(status.app_running && status.error && status.state !== "recording");
   failure.textContent = status.error || "";
@@ -216,6 +218,7 @@ function showStatus(status) {
     dot.classList.add("recording");
     $("state").textContent = `Recording  ${clock(status.seconds)}`;
     $("detail").textContent = status.microphone ? `${status.microphone} and system audio` : "Microphone and system audio";
+    $("title").textContent = status.title ? `“${status.title}” – change …` : "Add a meeting title …";
     toggle.textContent = "Stop recording";
     toggle.className = "stop";
     toggle.disabled = false;
@@ -282,13 +285,25 @@ function ask(question, ok, fields = []) {
     (fields[fields.length - 1] || $("dialog-cancel")).focus();
   });
 }
-const askConsent = () => ask(CONSENT, "Yes");
+
+// Yes gives the meeting's title ("" when none was typed); Cancel gives null.
+async function askConsent() {
+  const title = el("input", { type: "text", placeholder: "Meeting title (optional)", "aria-label": "Meeting title" });
+  return await ask(CONSENT, "Yes", [title]) ? title.value : null;
+}
 
 $("toggle").addEventListener("click", async () => {
   if (lastStatus.state === "recording" || lastStatus.state === "starting") {
     showStatus(lastStatus = await api.stop_recording());
-  } else if (await askConsent()) {
-    showStatus(lastStatus = await api.start_recording());
+  } else {
+    const title = await askConsent();
+    if (title !== null) showStatus(lastStatus = await api.start_recording(title));
+  }
+});
+$("title").addEventListener("click", async () => {
+  const title = el("input", { type: "text", value: lastStatus.title || "", placeholder: "Meeting title", "aria-label": "Meeting title" });
+  if (await ask("Title of this meeting. It names the transcript.", "Save", [title])) {
+    showStatus(lastStatus = await api.set_recording_title(title.value));
   }
 });
 $("leftover").addEventListener("click", async () => showStatus(lastStatus = await api.process_left_over()));
@@ -323,9 +338,9 @@ async function showList() {
       onkeydown: (event) => { if (event.key === "Enter") open(meeting.file); },
     },
       el("div", { class: "top" },
-        el("span", {}, `${meeting.date}  ${meeting.start}`),
+        el("span", {}, meeting.title || `${meeting.date}  ${meeting.start}`),
         meeting.unnamed ? el("span", { class: "badge", title: "Speakers without a name" }, `${meeting.unnamed} unnamed`) : null),
-      el("div", { class: "who soft small" }, `${meeting.duration_min} min · ${meeting.speakers.join(", ") || "no speech"}`)))
+      el("div", { class: "who soft small" }, `${meeting.title ? `${meeting.date} ${meeting.start} · ` : ""}${meeting.duration_min} min · ${meeting.speakers.join(", ") || "no speech"}`)))
     : [el("div", { class: "soft small nothing" }, "No meetings yet")]));
   if (view === "voices") return showVoices();
   if (view === "settings") return showSettings();
@@ -345,9 +360,10 @@ function showMeeting(meeting) {
   const parts = [
     el("div", { class: "head" },
       el("div", {},
-        el("h1", {}, `${meeting.date}, ${meeting.start}`),
-        el("div", { class: "soft" }, `${meeting.duration_min} min · ${meeting.speakers.join(", ") || "no speech"}`)),
+        el("h1", {}, meeting.title || `${meeting.date}, ${meeting.start}`),
+        el("div", { class: "soft" }, `${meeting.title ? `${meeting.date}, ${meeting.start} · ` : ""}${meeting.duration_min} min · ${meeting.speakers.join(", ") || "no speech"}`)),
       el("div", { class: "actions" },
+        el("button", { onclick: () => changeTitle(meeting) }, meeting.title ? "Rename meeting …" : "Add title …"),
         meeting.speakers.length ? el("button", { onclick: () => renameSpeaker(meeting) }, "Rename speaker …") : null,
         el("button", { onclick: () => api.open_in_editor(meeting.file) }, "Open in editor"),
         el("button", { onclick: () => api.show_in_finder(meeting.file) }, "Show in Finder"))),
@@ -392,6 +408,17 @@ function showMeeting(meeting) {
   if (!meeting.turns.length) parts.push(el("p", { class: "soft" }, "Nothing was said in this recording."));
   $("main").replaceChildren(...parts);
   $("main").scrollTop = 0;
+}
+
+async function changeTitle(meeting) {
+  const title = el("input", { type: "text", value: meeting.title, placeholder: "Meeting title", "aria-label": "Meeting title" });
+  if (!await ask("Title of this meeting. The transcript file is renamed to match.", "Save", [title])) return;
+  try {
+    selected = (await api.set_title(meeting.file, title.value)).file;
+  } catch (error) {
+    await ask(String(error.message || error), "OK");
+  }
+  showList();
 }
 
 async function renameSpeaker(meeting) {

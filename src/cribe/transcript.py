@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from pathlib import Path
 
 FORMAT_VERSION = 1
 
@@ -22,6 +23,7 @@ class Transcript:
     languages: list[str]
     turns: list[Turn]
     warnings: list[str] = field(default_factory=list)
+    title: str = ""
 
     @property
     def speakers(self) -> list[str]:
@@ -30,7 +32,56 @@ class Transcript:
 
     @property
     def file_name(self) -> str:
-        return f"{self.start:%Y-%m-%d %H%M}.md"
+        return file_name(self.start, self.title)
+
+
+def file_name(start: datetime, title: str = "") -> str:
+    """`2026-12-16 1400 Steering Committee.md`: sorts by date, names the meeting.
+
+    Characters that file systems or Obsidian links do not take become spaces.
+    """
+    safe = " ".join(re.sub(r'[\\/:*?"<>|#^\[\]\x00-\x1f]', " ", title).split()).lstrip(".")
+    return f"{start:%Y-%m-%d %H%M}{' ' + safe[:80].rstrip() if safe else ''}.md"
+
+
+def free_path(path: Path) -> Path:
+    """The path itself, or with " (2)", " (3)" ... if a transcript is already there.
+
+    A transcript is never overwritten: it may carry names and corrections.
+    """
+    number = 1
+    free = path
+    while free.exists():
+        number += 1
+        free = path.with_name(f"{path.stem} ({number}){path.suffix}")
+    return free
+
+
+def _title_line(title: str) -> str:
+    # A JSON string is a valid YAML double-quoted string.
+    return f"title: {json.dumps(title, ensure_ascii=False)}" if title else "title:"
+
+
+def with_title(text: str, title: str) -> str:
+    """The transcript file's text with another title; nothing else changes."""
+    _, front, body = text.split("---\n", 2)
+    line = _title_line(" ".join(title.split()))
+    front, found = re.subn(r"^title:.*$", lambda _: line, front, count=1, flags=re.MULTILINE)
+    if not found:
+        front += line + "\n"
+    return f"---\n{front}---\n{body}"
+
+
+def _unquote(value: str) -> str:
+    """A YAML scalar as people and Cribe write it: plain, 'single' or "double" quoted."""
+    if value.startswith('"'):
+        try:
+            return str(json.loads(value))
+        except ValueError:
+            return value.strip('"')
+    if value.startswith("'") and value.endswith("'") and len(value) > 1:
+        return value[1:-1].replace("''", "'")
+    return value
 
 
 def _timestamp(seconds: float) -> str:
@@ -51,7 +102,7 @@ def render(transcript: Transcript) -> str:
         "speakers:",
         # A JSON string is a valid YAML double-quoted string.
         *(f"  - {json.dumps(name, ensure_ascii=False)}" for name in transcript.speakers),
-        "title:",
+        _title_line(transcript.title),
         *([f"warnings: [{', '.join(transcript.warnings)}]"] if transcript.warnings else []),
         "---",
     ]
@@ -70,10 +121,12 @@ def parse(text: str) -> Transcript:
     for line in front.splitlines():
         key, colon, value = line.partition(":")
         if colon and not line.startswith(" "):
-            fields[key.strip()] = value.strip().strip('"')
+            fields[key.strip()] = value.strip()
 
-    start = datetime.fromisoformat(f"{fields['date']}T{fields['start']}")
-    end = datetime.fromisoformat(f"{fields['date']}T{fields['end']}")
+    def time(key: str) -> datetime:
+        return datetime.fromisoformat(f"{fields['date']}T{_unquote(fields[key])}")
+
+    start, end = time("start"), time("end")
     if end < start:  # the meeting ran past midnight
         end += timedelta(days=1)
 
@@ -90,4 +143,11 @@ def parse(text: str) -> Transcript:
         hours, minutes, seconds, speaker, said = match.groups()
         at = int(hours) * 3600 + int(minutes) * 60 + int(seconds)
         turns.append(Turn(at, speaker, " ".join([said, *(line.strip() for line in rest)]).strip()))
-    return Transcript(start, end, listed("languages"), turns, listed("warnings"))
+    return Transcript(
+        start,
+        end,
+        listed("languages"),
+        turns,
+        listed("warnings"),
+        _unquote(fields.get("title", "")),
+    )

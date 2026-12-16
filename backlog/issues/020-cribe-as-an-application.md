@@ -1,6 +1,6 @@
 ---
 title: Cribe.app - start Cribe like any other application
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: cribe-window
@@ -21,10 +21,13 @@ prd: cribe-window
 - Tried here: the app opened with `open` starts the recorder and a window process; a second `open` replaces the window; the standalone app, copied to another folder and run without any environment, passed `setup` and transcribed a German test clip with whisper and speaker separation.
 - Two bugs this found, both only with an app started outside a shell: whisper.cpp was not found (PATH), and the first umlaut in whisper's output ended the transcription (no locale, so ASCII).
 
-## Blocked
+## Before it was confirmed
 Nobody has looked at it: the icon in the Dock and in Spotlight, the name in the permission dialogs, the window opening at start. And a real recording from the app still waits for the screen and system audio permission, which has to be given to Cribe.app anew. On `docs/manual-checklist.md`.
 
 ## Not done
 - The app is signed ad hoc, not with a Developer ID, and not notarised. Another Mac will refuse it at first start until it is allowed by hand; a managed Mac may refuse it altogether.
 - whisper.cpp is not inside the standalone app.
 - Start at login is left to macOS's Login Items.
+
+## Confirmed
+Niklas used it in a real meeting on 2026-12-16, from Cribe.app with Bluetooth headphones: recording from the menu bar and the window, both tracks in the transcript, speakers named in the window. It works.

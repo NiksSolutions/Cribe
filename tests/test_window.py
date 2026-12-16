@@ -71,6 +71,7 @@ def test_meetings_are_listed_newest_first_and_other_files_ignored(
         "speakers": ["Kim", "Speaker 1", "Speaker 2"],
         "warnings": [],
         "unnamed": 2,
+        "title": "",
     }
 
 
@@ -321,3 +322,37 @@ def test_the_microphone_setting_offers_the_microphones_there_are(
         ("Old Headset", "Old Headset (not connected)"),
     ]
     assert api.save_settings({"microphone": "AirPods Pro"})["ok"] is True
+
+
+def test_a_title_renames_the_meeting_and_its_unnamed_speakers_go_with_it(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    path = meeting(tmp_path, config)
+    shown = api.set_title(path.name, "Steering Committee")
+    assert shown["file"] == "2026-12-15 1400 Steering Committee.md" and not path.exists()
+    assert shown["title"] == "Steering Committee"
+    assert [m["title"] for m in api.meetings()] == ["Steering Committee"]
+    assert len(shown["unnamed_speakers"]) == 2
+    assert all(s["has_clip"] for s in shown["unnamed_speakers"])
+    api.name_speaker(shown["file"], "Speaker 1", "Anna Meier")
+    assert "Anna Meier" in api.meeting(shown["file"])["speakers"]
+
+
+def test_the_same_title_again_or_none_keeps_one_file(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    path = meeting(tmp_path, config)
+    named = api.set_title(path.name, "Sync")["file"]
+    assert api.set_title(named, "Sync")["file"] == named
+    assert api.set_title(named, "")["file"] == path.name
+    assert [p.name for p in config.output_dir.iterdir()] == [path.name]
+
+
+def test_a_title_never_overwrites_another_transcript(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    first = api.set_title(meeting(tmp_path, config).name, "Sync")["file"]
+    (tmp_path / "rec15").rename(tmp_path / "rec15-old")
+    second = meeting(tmp_path, config)
+    assert api.set_title(second.name, "Sync")["file"] == "2026-12-15 1400 Sync (2).md"
+    assert (config.output_dir / first).exists()

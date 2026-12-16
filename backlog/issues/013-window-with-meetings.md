@@ -1,6 +1,6 @@
 ---
 title: A window that lists and shows past meetings
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: cribe-window
@@ -17,7 +17,10 @@ prd: cribe-window
 - An empty output folder shows a hint instead of an empty list.
 - The menu bar has "Open Cribe"; it starts the window as its own process.
 
-## Blocked
+## Before it was confirmed
 Written and tested below the surface: the window API and the control channel have automated tests, the page was opened in a browser with a stand-in for the API (light and dark, no script errors), and the real window process starts without errors. Nobody has looked at the real window yet. A person has to run the "Window" section of `docs/manual-checklist.md`.
 
 "Open Cribe" replaces a window that is already open with a new one, so that it always comes to the front.
+
+## Confirmed
+Niklas used it in a real meeting on 2026-12-16, from Cribe.app with Bluetooth headphones: recording from the menu bar and the window, both tracks in the transcript, speakers named in the window. It works.

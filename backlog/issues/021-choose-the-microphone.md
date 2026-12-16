@@ -1,6 +1,6 @@
 ---
 title: Do not muffle Bluetooth headphones - choose the microphone
-status: open
+status: done
 type: afk
 blockedBy: []
 prd: cribe-v1
@@ -15,5 +15,8 @@ Reported from the work Mac: with Bluetooth headphones, starting a recording made
 - Settings offers the choice as a list of the microphones there are, Bluetooth ones marked.
 - While recording, the window names the microphone in use.
 
-## Blocked
+## Before it was confirmed
 Written, and tested with a stand-in for the helper. On this Mac the helper lists the real microphones and the transport codes it uses for "built-in" and "Bluetooth" match Apple's headers. Not tried: the switch itself, which needs a Bluetooth headset connected and a recording, so the report from the work Mac is not yet confirmed fixed. On `docs/manual-checklist.md`.
+
+## Confirmed
+Niklas used it in a real meeting on 2026-12-16, from Cribe.app with Bluetooth headphones: recording from the menu bar and the window, both tracks in the transcript, speakers named in the window. It works.

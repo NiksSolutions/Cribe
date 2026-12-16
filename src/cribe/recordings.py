@@ -52,6 +52,11 @@ def _update_session(folder: Path, **values: str | None) -> None:
     (folder / SESSION_FILE).write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
 
 
+def note_title(folder: Path, title: str) -> None:
+    """Keep the meeting's title with its audio, for the transcript."""
+    _update_session(folder, title=title or None)
+
+
 def unfinished_recordings(config: Config) -> list[LeftOver]:
     """Recordings with audio but no transcript yet, oldest first."""
     if not config.recordings_dir.exists():

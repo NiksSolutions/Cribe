@@ -75,3 +75,10 @@ After `make app`.
 - [ ] Settings > microphone lists the headset marked "(Bluetooth)". Choosing it and recording again makes the music dull (that is macOS, and shows the setting is obeyed).
 - [ ] The transcript of the first recording has your words under your name.
 - [ ] On a Mac without whisper.cpp, Setup shows "Transcription program" as missing with "Install with Homebrew" (or, without Homebrew, how to get it). After installing, "Process: Recording from ... (failed)" under the record button transcribes a recording made before.
+
+## Meeting titles
+
+- [ ] Start from the menu bar: the consent question has a title field. Type "Title test", Yes, record a few words, Stop: the transcript is `<date> <time> Title test.md` with `title: "Title test"`.
+- [ ] Start from the window: same, with the title field in the question.
+- [ ] While recording, the window offers "Add a meeting title …"; a title set there names the transcript.
+- [ ] On a meeting, "Add title …" / "Rename meeting …" renames the file; the list shows the title, and unnamed speakers can still be named with their clips.

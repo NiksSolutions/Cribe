@@ -12,7 +12,7 @@ from cribe.config import ConfigError, load_config
 from cribe.control import CONTROL_SOCKET, ControlServer
 from cribe.pipeline import process
 from cribe.recorder import start_recording
-from cribe.recordings import LeftOver, recent_level, unfinished_recordings
+from cribe.recordings import LeftOver, note_title, recent_level, unfinished_recordings
 from cribe.session import Limits, Session, State
 from cribe.speakers import make_speaker_model
 from cribe.transcriber import WhisperCpp
@@ -29,10 +29,17 @@ def _notify(message: str) -> None:
     subprocess.run(["osascript", "-e", script], capture_output=True)
 
 
-def _ask_consent() -> bool:
-    return bool(
-        rumps.alert(title="Cribe", message=CONSENT_QUESTION, ok="Yes", cancel="Cancel") == 1
+def _ask_consent() -> str | None:
+    """None for Cancel; for Yes the meeting's title, "" if none was typed."""
+    window = rumps.Window(
+        title=CONSENT_QUESTION,
+        message="Meeting title (optional): it names the transcript.",
+        ok="Yes",
+        cancel="Cancel",
+        dimensions=(300, 24),
     )
+    response = window.run()
+    return str(response.text) if response.clicked == 1 else None
 
 
 def own_command() -> list[str]:
@@ -101,6 +108,7 @@ def make_session(settings: Settings) -> Session:
         process=run_pipeline,
         limits=limits,
         level=recent_level,
+        note_title=note_title,
     )
 
 
@@ -145,7 +153,16 @@ class CribeApp(rumps.App):  # type: ignore[misc]
         if self.session.state in (State.RECORDING, State.STARTING):
             self.session.stop()  # while starting, this cancels the start
         else:
-            self.session.start(_ask_consent)
+            title = ""
+
+            def consent() -> bool:
+                nonlocal title
+                answer = _ask_consent()
+                title = answer or ""
+                return answer is not None
+
+            if self.session.start(consent):
+                self.session.set_title(title)
         self.refresh(None)
 
     def on_open_last(self, _: object) -> None:

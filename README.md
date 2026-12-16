@@ -75,7 +75,11 @@ Each paragraph of the transcript is one speaker, with the time it starts. A spea
 
 A named voice is recognised in later meetings. Cribe stores a fingerprint of the voice (a list of numbers), never audio, in `voices_dir`. A voice that only resembles a known one keeps its number; Cribe does not guess. Name speakers before renaming or moving the transcript file: the voices of its unnamed speakers are filed under its file name.
 
-A recording folder holds `mic.wav` (you) and `system.wav` (everyone else). The transcript is written as `<output_dir>/<YYYY-MM-DD HHMM>.md` and its path is printed.
+A recording folder holds `mic.wav` (you) and `system.wav` (everyone else). The transcript is written as `<output_dir>/<YYYY-MM-DD HHMM> <title>.md` and its path is printed.
+
+### Meeting titles
+
+The consent question has a field for the meeting's title; while recording, the window can add or change it, and afterwards "Add title …" on a meeting does. The title goes into the frontmatter (`title:`) and the file name, `2026-12-16 1400 Steering Committee.md`; characters that break file names or Obsidian links (`/ : # [ ] |` and the like) become spaces. Without a title the file is named by date and time alone. Renaming a meeting in the window renames its file and keeps its unnamed speakers; links to the old name in Obsidian are not updated.
 
 ## Benchmark
 

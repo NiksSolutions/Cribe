@@ -191,3 +191,18 @@ def test_one_very_long_segment_stays_whole(recording: Path, tmp_path: Path) -> N
     text = run(recording, tmp_path, mic=[seg(0, 30, long), seg(30, 31, "Ende.")], system=[])
     assert f"**[00:00:00] Kim Muster:** {long.strip()}\n" in text
     assert "**[00:00:30] Kim Muster:** Ende." in text
+
+
+def test_the_meetings_title_names_the_transcript(recording: Path, tmp_path: Path) -> None:
+    (recording / "session.json").write_text(
+        '{"start": "2026-12-15T14:00:00", "title": "Steering Committee"}', encoding="utf-8"
+    )
+    fake = FakeTranscriber(
+        {
+            "mic.wav": TrackTranscript(segments=[seg(1, 2, "Hallo.")], language="de"),
+            "system.wav": TrackTranscript(segments=[], language="de"),
+        }
+    )
+    path = process(recording, Config(output_dir=tmp_path / "out"), fake)
+    assert path.name == "2026-12-15 1400 Steering Committee.md"
+    assert 'title: "Steering Committee"' in path.read_text(encoding="utf-8")

@@ -173,6 +173,16 @@ def expire_clips(config: Config, now: float | None = None) -> int:
     return gone
 
 
+def move_pending(config: Config, old: Path, new: Path) -> None:
+    """The transcript was renamed: its unnamed speakers and clips go with it."""
+    for source, target in (
+        (_pending_file(config, old), _pending_file(config, new)),
+        (_clip_dir(config, old), _clip_dir(config, new)),
+    ):
+        if source.exists():
+            source.rename(target)
+
+
 def dismiss_pending(config: Config, transcript: Path) -> None:
     """Forget the transcript's unnamed speakers: fingerprints and clips."""
     save_pending(config, transcript, {}, {})

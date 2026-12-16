@@ -1,6 +1,6 @@
 ---
 title: Start, stop and follow a recording from the window
-status: open
+status: done
 type: afk
 blockedBy: [013-window-with-meetings]
 prd: cribe-window
@@ -17,5 +17,8 @@ The window shows whether Cribe is idle, recording (with clock) or processing (wi
 - Without the menu bar app running, the record controls are disabled and say why.
 - A start or stop in the wrong state is ignored, as in the menu bar.
 
-## Blocked
+## Before it was confirmed
 Written and tested below the surface: the window API and the control channel have automated tests, the page was opened in a browser with a stand-in for the API (light and dark, no script errors), and the real window process starts without errors. Nobody has looked at the real window yet. A person has to run the "Window" section of `docs/manual-checklist.md`.
+
+## Confirmed
+Niklas used it in a real meeting on 2026-12-16, from Cribe.app with Bluetooth headphones: recording from the menu bar and the window, both tracks in the transcript, speakers named in the window. It works.

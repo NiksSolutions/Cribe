@@ -10,12 +10,13 @@ from cribe.config import SETTING_HELP, Config, ConfigError, load_config, save_co
 from cribe.control import CONTROL_SOCKET, send
 from cribe.recordings import discard, unfinished_recordings
 from cribe.setup_check import Setup
-from cribe.transcript import Transcript, parse
+from cribe.transcript import Transcript, file_name, free_path, parse, with_title
 from cribe.voices import (
     clip_file,
     dismiss_pending,
     expire_clips,
     load_pending,
+    move_pending,
     name_speaker,
     open_library,
     rename_speaker,
@@ -72,6 +73,7 @@ class WindowApi:
             "speakers": transcript.speakers,
             "warnings": transcript.warnings,
             "unnamed": len(unnamed),
+            "title": transcript.title,
         }
 
     def meetings(self) -> list[dict[str, Any]]:
@@ -121,6 +123,22 @@ class WindowApi:
             ],
             "unnamed_speakers": unnamed,
         }
+
+    def set_title(self, name: str, title: str) -> dict[str, Any]:
+        """Give the meeting a title; the file is renamed to match. Returns the meeting."""
+        path = self._file(name)
+        transcript = self._read(path)
+        if transcript is None:
+            raise ValueError(f"'{name}' is not a Cribe transcript")
+        text = with_title(path.read_text(encoding="utf-8"), title)
+        target = self._config.output_dir / file_name(transcript.start, " ".join(title.split()))
+        if target != path:
+            target = free_path(target)
+        path.write_text(text, encoding="utf-8")
+        if target != path:
+            path.rename(target)
+            move_pending(self._config, path, target)
+        return self.meeting(target.name)
 
     def open_in_editor(self, name: str) -> None:
         subprocess.run(["open", str(self._file(name))], check=False)
@@ -256,16 +274,20 @@ class WindowApi:
 
     # --- recording, through the menu bar app
 
-    def _control(self, command: str) -> dict[str, Any]:
-        reply = send(self._control_socket, command)
+    def _control(self, command: str, title: str = "") -> dict[str, Any]:
+        reply = send(self._control_socket, command, title)
         return {"app_running": True, **reply} if reply else {"app_running": False}
 
     def status(self) -> dict[str, Any]:
         return self._control("status")
 
-    def start_recording(self) -> dict[str, Any]:
+    def start_recording(self, title: str = "") -> dict[str, Any]:
         """Only to be called after the user answered the consent question with Yes."""
-        return self._control("start")
+        return self._control("start", title=title)
+
+    def set_recording_title(self, title: str) -> dict[str, Any]:
+        """The title of the meeting being recorded, for its transcript."""
+        return self._control("title", title=title)
 
     def stop_recording(self) -> dict[str, Any]:
         return self._control("stop")

@@ -28,8 +28,11 @@ class World:
         self.left: list[LeftOver] = []
         self.reloads: list[int] = []
         self.fail = False
+        self.titles: list[tuple[Path, str]] = []
         self.session = Session(
-            start=lambda on_waiting, on_abortable: FakeRecording(), process=self.process
+            start=lambda on_waiting, on_abortable: FakeRecording(),
+            process=self.process,
+            note_title=lambda folder, title: self.titles.append((folder, title)),
         )
 
     def process(self, folder: Path, on_progress) -> Path:
@@ -71,6 +74,7 @@ def test_status_start_stop_from_the_window(api: WindowApi, world: World) -> None
         "seconds": 0,
         "progress": "",
         "microphone": "",
+        "title": "",
         "left_over": [],
         "last_transcript": None,
     }
@@ -150,3 +154,25 @@ def test_saved_settings_wait_for_a_running_recording_to_end(api: WindowApi, worl
     api.stop_recording()
     world.session.wait()
     assert api.status()["settings_pending"] is False and world.reloads == [1]
+
+
+def test_the_title_given_at_start_or_while_recording_goes_with_the_recording(
+    api: WindowApi, world: World
+) -> None:
+    api.start_recording("Steering  Committee")
+    world.session.wait()
+    assert api.status()["title"] == "Steering Committee"
+    assert api.set_recording_title("Weekly sync")["title"] == "Weekly sync"
+    api.stop_recording()
+    world.session.wait()
+    assert world.titles == [(Path("/recordings/now"), "Weekly sync")]
+    assert api.status()["title"] == ""
+
+
+def test_a_recording_without_a_title_notes_none(api: WindowApi, world: World) -> None:
+    assert api.set_recording_title("too early")["title"] == ""  # nothing is being recorded
+    api.start_recording()
+    world.session.wait()
+    api.stop_recording()
+    world.session.wait()
+    assert world.titles == []
