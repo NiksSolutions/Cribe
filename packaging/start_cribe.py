@@ -6,6 +6,6 @@ Without arguments that is the menu bar app; the app starts itself again with
 
 import sys
 
-from cribe.cli import main
+from cribe.cli import app_main
 
-sys.exit(main())
+sys.exit(app_main())

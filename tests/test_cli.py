@@ -72,3 +72,19 @@ def test_every_program_cribe_runs_is_read_as_utf8() -> None:
         as_text = len(re.findall(r"text=True", code))
         as_utf8 = len(re.findall(r'text=True,\s*encoding="utf-8"', code))
         assert as_text == as_utf8, source.name
+
+
+def test_an_unexpected_error_in_the_app_is_logged_and_explained(tmp_path: Path) -> None:
+    shown: list[str] = []
+    log = tmp_path / "logs" / "crash.log"
+
+    def broken(argv: object) -> int:
+        raise RuntimeError("the socket is gone")
+
+    assert cli.app_main(["window"], run=broken, show=shown.append, log=log) == 1
+    assert "RuntimeError: the socket is gone" in shown[0] and str(log) in shown[0]
+    written = log.read_text(encoding="utf-8")
+    assert "Traceback" in written and "the socket is gone" in written
+
+    assert cli.app_main([], run=lambda argv: 0, show=shown.append, log=log) == 0
+    assert len(shown) == 1  # nothing to report when all is well

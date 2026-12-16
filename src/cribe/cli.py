@@ -1,8 +1,12 @@
 """Command line entry points."""
 
 import argparse
+import json
+import subprocess
 import sys
+import traceback
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
 
 from cribe.config import DEFAULT_CONFIG_PATH, Config, ConfigError, load_config
@@ -155,6 +159,35 @@ def process_main(argv: Sequence[str] | None = None) -> int:
         return 1
     print(path)
     return 0
+
+
+CRASH_LOG = Path.home() / "Library" / "Logs" / "Cribe" / "crash.log"
+
+
+def _show_crash(message: str) -> None:
+    script = f'display alert "Cribe ran into a problem" message {json.dumps(message)} as critical'
+    subprocess.run(["osascript", "-e", script], capture_output=True)
+
+
+def app_main(
+    argv: Sequence[str] | None = None,
+    run: Callable[[Sequence[str] | None], int] = main,
+    show: Callable[[str], None] = _show_crash,
+    log: Path = CRASH_LOG,
+) -> int:
+    """What Cribe.app runs: `main`, but an unexpected error is written down and explained.
+
+    Without this the app's launcher shows "Launch error" and nothing else.
+    """
+    try:
+        return run(argv)
+    except Exception as error:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as file:
+            file.write(f"\n--- {datetime.now():%Y-%m-%d %H:%M:%S}  {' '.join(sys.argv[1:])}\n")
+            traceback.print_exc(file=file)
+        show(f"{type(error).__name__}: {error}\n\nThe details are in {log}.")
+        return 1
 
 
 if __name__ == "__main__":
