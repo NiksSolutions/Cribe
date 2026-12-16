@@ -21,6 +21,8 @@ from cribe.voices import (
     rename_speaker,
 )
 
+PAGE = Path(__file__).with_name("window.html")  # what the window shows
+
 _SAMPLE_CHARACTERS = 200
 
 

@@ -212,7 +212,7 @@ def test_the_page_only_uses_what_the_api_offers() -> None:
     """Every `api.something(` in the page is a method of WindowApi."""
     import re
 
-    from cribe.window import PAGE
+    from cribe.window_api import PAGE
 
     called = set(re.findall(r"\bapi\.(\w+)\(", PAGE.read_text(encoding="utf-8")))
     offered = {name for name in dir(WindowApi) if not name.startswith("_")}

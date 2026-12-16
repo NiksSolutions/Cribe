@@ -5,9 +5,7 @@ from pathlib import Path
 import webview
 
 from cribe.config import Config
-from cribe.window_api import WindowApi
-
-PAGE = Path(__file__).with_name("window.html")
+from cribe.window_api import PAGE, WindowApi
 
 
 def run(config: Config, config_path: Path) -> None:

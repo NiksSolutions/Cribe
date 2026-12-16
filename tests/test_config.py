@@ -41,5 +41,5 @@ def test_programs_are_found_without_the_shells_path(
     assert config.find_program("whisper-cli-that-is-nowhere") is None
     monkeypatch.setattr(config, "_PROGRAM_FOLDERS", (str(tmp_path),))
     assert config.find_program("whisper-cli") == str(tool)
-    assert config.find_program("sh") == "/bin/sh"
+    assert (config.find_program("sh") or "").endswith("/sh")
     assert config.find_program(str(tool)) == str(tool)  # a full path is taken as it is

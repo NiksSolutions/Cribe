@@ -12,8 +12,7 @@ import sys
 from pathlib import Path
 
 from cribe.config import Config
-from cribe.window import PAGE
-from cribe.window_api import WindowApi
+from cribe.window_api import PAGE, WindowApi
 
 STAND_IN = """<script>
 const SETUP = %(setup)s, SETTINGS = %(settings)s;
