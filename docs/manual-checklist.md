@@ -49,3 +49,10 @@ Open it with "Open Cribe" in the menu bar (or `.venv/bin/cribe window`).
 - [ ] Setup: "Ask now" makes macOS ask for the missing permission; "Open System Settings" opens the right page.
 - [ ] With the whisper model missing, record and stop: the reason appears in red under the record button and stays until the next start.
 - [ ] "Rename speaker ..." in a meeting changes the name in the transcript and the file. On the Voices page, Rename changes a stored name.
+
+## Recordings that end without Stop
+
+- [ ] During a recording, `pkill cribe-capture`: within a few seconds the app leaves the red state, says that the recording ended by itself, and writes the transcript of what was recorded.
+- [ ] Set `silence_stop_minutes` to 1 in Settings, start a recording, stay silent with nothing playing: after about a minute Cribe stops, notifies you why, and writes the transcript. With a normal call or a video running it keeps recording.
+- [ ] Revoke the microphone permission, press Start: while Cribe waits, the button reads Cancel; Cancel returns to Ready without an error and without a new recording folder.
+- [ ] Record twice within the same minute: the second transcript is named `... (2).md` and the first is untouched.

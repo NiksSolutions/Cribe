@@ -20,3 +20,11 @@ A recording stops by itself after 15 minutes of silence on both tracks, and at t
 
 ## Notes
 The helper has to report audio levels (or the recorder reads them from the chunks) and sleep/wake times.
+
+## Done so far
+With 018: the stop after 15 minutes of silence and the 4-hour cap, both as settings (`silence_stop_minutes`, `max_recording_hours`, 0 switches one off), tested with a fake clock and a fake level meter, and with a notification saying why Cribe stopped.
+
+## Still open
+- Sleep: the recording does not pause, and the transcript gets no `[Aufnahme pausiert ...]` marker. The helper fills the gap with silence.
+- The silence level (-45 dBFS) is a guess. It has to be checked against a real quiet room and a real call; a noisy microphone would never count as silent, and then only the cap stops the recording.
+- After the Mac wakes from more than 15 minutes of sleep, the silence limit is reached at once and the recording stops.

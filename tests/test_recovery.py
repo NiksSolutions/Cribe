@@ -144,8 +144,49 @@ def test_session_processes_a_left_over_recording(tmp_path: Path) -> None:
         done.append(folder)
         return folder / "t.md"
 
-    session = Session(start=lambda on_waiting: None, process=run)  # type: ignore[arg-type,return-value]
+    session = Session(start=lambda on_waiting, on_abortable: None, process=run)  # type: ignore[arg-type,return-value]
     assert session.process_existing(tmp_path) is True
     session.wait()
     assert done == [tmp_path] and session.state is State.IDLE
     assert session.take_finished() == tmp_path / "t.md"
+
+
+def test_a_transcript_is_never_overwritten(config: Config) -> None:
+    first = process(make_recording(config, "2026-12-15 140000"), config, working())
+    first.write_text(first.read_text(encoding="utf-8").replace("Hallo.", "Hallo, corrected."))
+    # A second recording that started in the same minute.
+    second = process(make_recording(config, "2026-12-15 140030"), config, working())
+    third = process(make_recording(config, "2026-12-15 140059"), config, working())
+    assert [p.name for p in (first, second, third)] == [
+        "2026-12-15 1400.md",
+        "2026-12-15 1400 (2).md",
+        "2026-12-15 1400 (3).md",
+    ]
+    assert "Hallo, corrected." in first.read_text(encoding="utf-8")
+
+
+def test_recent_level_tells_speech_from_silence(tmp_path: Path) -> None:
+    import math
+    import struct as pack
+    import wave as wav
+
+    from cribe.recordings import recent_level
+
+    def track(name: str, amplitude: float, seconds: int = 20) -> None:
+        with wav.open(str(tmp_path / name), "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(16000)
+            # Loud for the first half only: the level is about the newest audio.
+            frames = [
+                int(32767 * (amplitude if i >= 16000 * seconds // 2 else 0.5) * math.sin(i / 5))
+                for i in range(16000 * seconds)
+            ]
+            out.writeframes(pack.pack(f"<{len(frames)}h", *frames))
+
+    track("mic.wav", 0.0)
+    track("system.wav", 0.0)
+    assert recent_level(tmp_path) == -120.0  # was loud, is silent now
+    track("system.wav", 0.1)
+    assert recent_level(tmp_path) == pytest.approx(-23.0, abs=0.5)  # 0.1 sine: -20 dB peak, -23 RMS
+    assert recent_level(tmp_path / "missing") == -120.0

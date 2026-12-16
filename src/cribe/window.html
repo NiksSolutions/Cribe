@@ -101,6 +101,7 @@
   .setting code { font-size: 12px; }
   .savebar { position: sticky; bottom: -40px; background: var(--bg); padding: 14px 0; display: flex; gap: 14px; align-items: center; border-top: 1px solid var(--line); margin-top: 8px; }
   .error { color: var(--red); }
+  #record-notice { margin-top: 8px; }
   #record-error { margin-top: 8px; -webkit-user-select: text; user-select: text; }
   .component { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 10px; padding: 10px 0; align-items: start; }
   .component + .component { border-top: 1px solid var(--line); }
@@ -131,6 +132,7 @@
     <div class="detail soft small" id="detail"></div>
     <button id="toggle" class="primary" disabled>Start recording</button>
     <button id="leftover" class="plain small" hidden></button>
+    <div id="record-notice" class="soft small" hidden></div>
     <div id="record-error" class="error small" role="alert" hidden></div>
   </section>
   <nav>
@@ -189,8 +191,11 @@ function showStatus(status) {
   toggle.disabled = true;
   left.hidden = true;
   const failure = $("record-error");
-  failure.hidden = !(status.app_running && status.state === "idle" && status.error);
+  failure.hidden = !(status.app_running && status.error && status.state !== "recording");
   failure.textContent = status.error || "";
+  const notice = $("record-notice");
+  notice.hidden = !(status.app_running && status.notice && status.state !== "recording");
+  notice.textContent = status.notice || "";
   if (!status.app_running) {
     $("state").textContent = "Recorder is not running";
     $("detail").textContent = "Start Cribe's menu bar app to record.";
@@ -209,6 +214,9 @@ function showStatus(status) {
     dot.classList.add("busy");
     $("state").textContent = "Starting";
     $("detail").textContent = status.progress || "";
+    toggle.textContent = "Cancel";
+    toggle.className = "";
+    toggle.disabled = false;
   } else {
     $("state").textContent = "Ready";
     $("detail").textContent = setupReady ? "" : "Something is missing: see Setup.";
@@ -263,7 +271,7 @@ function ask(question, ok, fields = []) {
 const askConsent = () => ask(CONSENT, "Yes");
 
 $("toggle").addEventListener("click", async () => {
-  if (lastStatus.state === "recording") {
+  if (lastStatus.state === "recording" || lastStatus.state === "starting") {
     showStatus(lastStatus = await api.stop_recording());
   } else if (await askConsent()) {
     showStatus(lastStatus = await api.start_recording());

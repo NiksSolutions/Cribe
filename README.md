@@ -38,6 +38,8 @@ For naming, Cribe keeps up to 8 seconds of each unnamed speaker's voice in `voic
 
 ### When something goes wrong
 
+A recording stops by itself after 15 minutes without sound and after 4 hours at the latest (both are settings; 0 switches one off), and Cribe tells you why. If the recording helper dies during a meeting, Cribe notices, says so, and transcribes what it has. A transcript is never overwritten.
+
 The audio of a recording is deleted once its transcript is written (set `keep_audio = true` to keep it) and never before. If Cribe or the Mac crashes, or transcription fails, the recording stays in `recordings_dir`: the app offers to process it at the next launch and in its menu, and `cribe recordings` lists what is left. `cribe-process <folder>` processes any of them by hand.
 
 ### Naming speakers
@@ -76,6 +78,8 @@ ask_threshold = 0.4                             # below this a voice counts as u
 voices_dir = "~/Library/Application Support/Cribe/voices"
 language = "auto"                               # or "de", "en"
 whisper_cli = "whisper-cli"
+silence_stop_minutes = 15                       # stop a recording after this much silence; 0: never
+max_recording_hours = 4                         # stop a recording after this long; 0: never
 keep_audio = false                              # true: keep the audio after transcription
 recordings_dir = "~/Library/Application Support/Cribe/recordings"   # audio while it is needed
 ```

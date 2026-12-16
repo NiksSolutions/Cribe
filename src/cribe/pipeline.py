@@ -63,7 +63,7 @@ def process(
     try:
         result = transcribe_recording(recording, config, transcriber, speakers, voices, on_progress)
         config.output_dir.mkdir(parents=True, exist_ok=True)
-        path = config.output_dir / result.transcript.file_name
+        path = _free_path(config.output_dir / result.transcript.file_name)
         path.write_text(render(result.transcript), encoding="utf-8")
         clips = {
             label: _cut(recording / SYSTEM_TRACK, start, end)
@@ -207,6 +207,19 @@ def _speaker_of(segment: Segment, diarization: Diarization) -> int:
 
 def audio_seconds(recording: Path) -> float:
     return max(_seconds(recording / MIC_TRACK), _seconds(recording / SYSTEM_TRACK))
+
+
+def _free_path(path: Path) -> Path:
+    """The path itself, or with " (2)", " (3)" ... if a transcript is already there.
+
+    A transcript is never overwritten: it may carry names and corrections.
+    """
+    number = 1
+    free = path
+    while free.exists():
+        number += 1
+        free = path.with_name(f"{path.stem} ({number}){path.suffix}")
+    return free
 
 
 def _cut(track: Path, start: float, end: float) -> bytes:

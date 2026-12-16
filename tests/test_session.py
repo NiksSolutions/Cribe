@@ -29,7 +29,7 @@ class Fakes:
         self.release.set()
         self.processed: list[Path] = []
 
-    def start(self, on_waiting) -> FakeRecording:
+    def start(self, on_waiting, on_abortable) -> FakeRecording:
         if self.start_error:
             raise self.start_error
         self.recordings.append(FakeRecording(self.folder))
@@ -51,7 +51,7 @@ def fakes(tmp_path: Path) -> Fakes:
 
 @pytest.fixture
 def session(fakes: Fakes) -> Session:
-    return Session(start=fakes.start, process=fakes.process)
+    return Session(start=fakes.start, process=fakes.process, watch_every=0)
 
 
 def yes() -> bool:
@@ -164,3 +164,152 @@ def test_shutdown_stops_a_running_capture(session: Session, fakes: Fakes) -> Non
     session.shutdown()
     assert fakes.recordings[0].stopped
     assert fakes.processed == []
+
+
+# --- a recording that ends without Stop
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class Watched:
+    """A session with a clock and a level meter under the test's control."""
+
+    def __init__(self, fakes: Fakes, silence: float = 900, longest: float = 4 * 3600) -> None:
+        from cribe.session import Limits
+
+        self.clock = Clock()
+        self.level = -30.0  # somebody is talking
+        self.limits = Limits(silence, longest)
+        self.session = Session(
+            start=fakes.start,
+            process=fakes.process,
+            limits=lambda: self.limits,
+            level=lambda folder: self.level,
+            clock=self.clock,
+            watch_every=0,
+        )
+        self.session.start(yes)
+        self.session.wait()
+
+    def after(self, seconds: float) -> None:
+        self.clock.now += seconds
+        self.session.check()
+        self.session.wait()
+
+
+def test_a_capture_that_died_is_noticed_and_what_was_recorded_is_transcribed(
+    session: Session, fakes: Fakes
+) -> None:
+    session.start(yes)
+    session.wait()
+    session.check()
+    assert session.state is State.RECORDING  # alive: nothing happens
+
+    fakes.recordings[0].running = False  # type: ignore[attr-defined]
+    fakes.recordings[0].failure = "capture stopped: the display went away"  # type: ignore[attr-defined]
+    session.check()
+    session.wait()
+    assert session.state is State.IDLE
+    assert fakes.processed == [fakes.folder]
+    assert session.take_finished() == fakes.folder / "transcript.md"
+    error = session.take_error() or ""
+    assert "ended by itself" in error and "the display went away" in error
+    assert session.last_error == error  # stays for the window
+
+
+def test_fifteen_minutes_of_silence_stop_the_recording(fakes: Fakes) -> None:
+    watched = Watched(fakes)
+    watched.after(600)
+    watched.level = -80.0  # everyone has left
+    watched.after(1)
+    watched.after(890)
+    assert watched.session.state is State.RECORDING  # 14:51 of silence so far
+    watched.after(10)
+    assert watched.session.state is State.IDLE and fakes.processed == [fakes.folder]
+    assert watched.session.take_notice() == (
+        "Cribe stopped the recording: nothing was said for 15 minutes."
+    )
+    assert watched.session.notice is not None and watched.session.take_notice() is None
+
+
+def test_a_pause_shorter_than_the_limit_does_not_stop_it(fakes: Fakes) -> None:
+    watched = Watched(fakes)
+    watched.level = -80.0
+    watched.after(800)
+    watched.level = -25.0  # talking again
+    watched.after(5)
+    watched.level = -80.0
+    watched.after(800)
+    assert watched.session.state is State.RECORDING
+
+
+def test_the_longest_length_stops_a_recording_whatever_is_said(fakes: Fakes) -> None:
+    watched = Watched(fakes)
+    watched.after(4 * 3600 - 1)
+    assert watched.session.state is State.RECORDING
+    watched.after(1)
+    assert watched.session.state is State.IDLE
+    assert watched.session.take_notice() == "Cribe stopped the recording after 4 hours."
+
+
+def test_limits_of_zero_switch_the_automatic_stop_off(fakes: Fakes) -> None:
+    watched = Watched(fakes, silence=0, longest=0)
+    watched.level = -80.0
+    watched.after(10 * 3600)
+    assert watched.session.state is State.RECORDING
+
+
+def test_changed_limits_count_for_a_running_recording(fakes: Fakes) -> None:
+    from cribe.session import Limits
+
+    watched = Watched(fakes)
+    watched.limits = Limits(900, 60)
+    watched.after(61)
+    assert watched.session.take_notice() == "Cribe stopped the recording after 0.0166667 hours."
+
+
+def test_the_watcher_thread_notices_a_dead_capture_by_itself(fakes: Fakes) -> None:
+    session = Session(start=fakes.start, process=fakes.process, watch_every=0.01)
+    session.start(yes)
+    session.wait()
+    fakes.recordings[0].running = False  # type: ignore[attr-defined]
+    for _ in range(200):
+        if fakes.processed:
+            break
+        threading.Event().wait(0.01)
+    assert fakes.processed == [fakes.folder]
+
+
+# --- a start that hangs
+
+
+def test_a_hanging_start_can_be_cancelled(fakes: Fakes) -> None:
+    gave_up = threading.Event()
+
+    def hangs(on_waiting, on_abortable) -> FakeRecording:
+        on_waiting("microphone permission")
+        on_abortable(gave_up.set)
+        gave_up.wait(5)
+        raise CaptureError("capture helper exited with code -9")
+
+    session = Session(start=hangs, process=fakes.process, watch_every=0)
+    session.start(yes)
+    for _ in range(100):
+        if session.progress:
+            break
+        threading.Event().wait(0.01)
+    assert session.state is State.STARTING
+    assert session.progress == "Waiting for microphone permission"
+
+    session.stop()  # Cancel
+    session.wait()
+    assert session.state is State.IDLE and session.progress == ""
+    assert session.take_error() is None  # cancelling is not a failure
+    assert fakes.processed == []
+    assert session.start(yes) is True

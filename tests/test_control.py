@@ -28,7 +28,9 @@ class World:
         self.left: list[LeftOver] = []
         self.reloads: list[int] = []
         self.fail = False
-        self.session = Session(start=lambda on_waiting: FakeRecording(), process=self.process)
+        self.session = Session(
+            start=lambda on_waiting, on_abortable: FakeRecording(), process=self.process
+        )
 
     def process(self, folder: Path, on_progress) -> Path:
         on_progress("Transcribing your track (1 of 3)")
@@ -63,6 +65,7 @@ def test_status_start_stop_from_the_window(api: WindowApi, world: World) -> None
     assert api.status() == {
         "app_running": True,
         "error": None,
+        "notice": None,
         "settings_pending": False,
         "state": "idle",
         "seconds": 0,

@@ -28,6 +28,15 @@ class Recording:
     def __init__(self, folder: Path, helper: subprocess.Popen[str]) -> None:
         self.folder = folder
         self._helper = helper
+        self._stopped = False
+
+    @property
+    def failure(self) -> str:
+        """Why the helper ended, if it ended without being told to."""
+        if self.running or self._stopped or not self._helper.stderr:
+            return ""
+        said = self._helper.stderr.read().strip().removeprefix("cribe-capture: ")
+        return said or f"the capture helper exited with code {self._helper.returncode}"
 
     @property
     def running(self) -> bool:
@@ -43,6 +52,7 @@ class Recording:
     def stop(self) -> Path:
         """End the capture and return the recording folder."""
         if self.running:
+            self._stopped = True
             self._helper.send_signal(signal.SIGINT)
             try:
                 self._helper.wait(_STOP_TIMEOUT)
@@ -56,11 +66,13 @@ def start_recording(
     config: Config,
     now: Callable[[], datetime] = datetime.now,
     on_waiting: Callable[[str], None] = lambda reason: None,
+    on_abortable: Callable[[Callable[[], None]], None] = lambda abort: None,
 ) -> Recording:
     """Start capturing; returns once audio is being recorded.
 
     `on_waiting` is told what the helper waits for, such as a permission the
-    user is being asked for.
+    user is being asked for. `on_abortable` is handed a function that gives up
+    the start; the call then ends with a CaptureError.
     """
     helper = config.capture_helper
     if not helper.exists():
@@ -74,6 +86,7 @@ def start_recording(
         text=True,
     )
     assert process.stdout and process.stderr
+    on_abortable(process.kill)
     for line in process.stdout:
         event = json.loads(line)
         if event["event"] == "waiting":

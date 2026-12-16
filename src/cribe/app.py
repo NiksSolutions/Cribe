@@ -12,8 +12,8 @@ from cribe.config import ConfigError, load_config
 from cribe.control import CONTROL_SOCKET, ControlServer
 from cribe.pipeline import process
 from cribe.recorder import start_recording
-from cribe.recordings import LeftOver, unfinished_recordings
-from cribe.session import Session, State
+from cribe.recordings import LeftOver, recent_level, unfinished_recordings
+from cribe.session import Limits, Session, State
 from cribe.speakers import make_speaker_model
 from cribe.transcriber import WhisperCpp
 from cribe.voices import open_library
@@ -67,9 +67,17 @@ def make_session(settings: Settings) -> Session:
             on_progress=on_progress,
         )
 
+    def limits() -> Limits:
+        config = settings.config
+        return Limits(config.silence_stop_minutes * 60, config.max_recording_hours * 3600)
+
     return Session(
-        start=lambda on_waiting: start_recording(settings.config, on_waiting=on_waiting),
+        start=lambda on_waiting, on_abortable: start_recording(
+            settings.config, on_waiting=on_waiting, on_abortable=on_abortable
+        ),
         process=run_pipeline,
+        limits=limits,
+        level=recent_level,
     )
 
 
@@ -107,8 +115,8 @@ class CribeApp(rumps.App):  # type: ignore[misc]
         self.timer.start()
 
     def on_toggle(self, _: object) -> None:
-        if self.session.state is State.RECORDING:
-            self.session.stop()
+        if self.session.state in (State.RECORDING, State.STARTING):
+            self.session.stop()  # while starting, this cancels the start
         else:
             self.session.start(_ask_consent)
         self.refresh(None)
@@ -158,8 +166,9 @@ class CribeApp(rumps.App):  # type: ignore[misc]
             self.title = _IDLE_TITLE
             self.status.title = "Ready"
 
-        self.toggle.title = _STOP if state is State.RECORDING else _START
-        can_toggle = state in (State.IDLE, State.RECORDING)
+        titles = {State.RECORDING: _STOP, State.STARTING: "Cancel"}
+        self.toggle.title = titles.get(state, _START)
+        can_toggle = state is not State.PROCESSING
         self.toggle.set_callback(self.on_toggle if can_toggle else None)
         self.open_last.set_callback(self.on_open_last if session.last_transcript else None)
 
@@ -178,6 +187,9 @@ class CribeApp(rumps.App):  # type: ignore[misc]
                 if rumps.alert(title="Cribe", message=question, ok="Process", cancel="Later") == 1:
                     self.on_retry(None)
 
+        notice = session.take_notice()
+        if notice:
+            _notify(notice)
         finished = session.take_finished()
         if finished:
             _notify(f"Transcript written: {finished.name}")

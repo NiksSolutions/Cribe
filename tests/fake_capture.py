@@ -33,9 +33,13 @@ def stop(*_: object) -> None:
 
 signal.signal(signal.SIGINT, stop)
 signal.signal(signal.SIGTERM, stop)
+if mode == "waits-forever":
+    print(json.dumps({"event": "waiting", "for": "microphone permission"}), flush=True)
+    signal.pause()
 if mode == "asks-first":
     print(json.dumps({"event": "waiting", "for": "microphone permission"}), flush=True)
 print(json.dumps({"event": "started", "time": "2026-12-15T13:00:00Z"}), flush=True)
 if mode == "dies":
+    print("cribe-capture: capture stopped: the stream ended", file=sys.stderr)
     sys.exit(1)
 signal.pause()

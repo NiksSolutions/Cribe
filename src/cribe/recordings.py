@@ -89,6 +89,34 @@ def repair_wav(track: Path) -> None:
         file.write(struct.pack("<I", data))
 
 
+def recent_level(folder: Path, seconds: float = 10.0) -> float:
+    """How loud the newest audio of a recording is: dBFS (RMS) of its louder track.
+
+    Reads the end of the files as they grow, whatever their header says. -120
+    stands for digital silence and for tracks that cannot be read.
+    """
+    import numpy as np
+
+    loudest = -120.0
+    for name in (MIC_TRACK, SYSTEM_TRACK):
+        track = folder / name
+        try:
+            with track.open("rb") as file:
+                header = file.read(_HEADER_BYTES)
+                rate = struct.unpack("<I", header[24:28])[0] if len(header) >= 28 else 16000
+                size = track.stat().st_size
+                wanted = min(int(seconds * rate) * 2, max(size - _HEADER_BYTES, 0) // 2 * 2)
+                file.seek(size - wanted)
+                samples = np.frombuffer(file.read(wanted), dtype=np.int16)
+        except OSError:
+            continue
+        if len(samples):
+            rms = float(np.sqrt(np.mean((samples / 32768.0) ** 2)))
+            if rms > 0:
+                loudest = max(loudest, 20 * float(np.log10(rms)))
+    return loudest
+
+
 def _owned(folder: Path, config: Config) -> bool:
     return folder.resolve().parent == config.recordings_dir.resolve()
 

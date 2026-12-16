@@ -110,3 +110,31 @@ def test_record_command_reports_a_missing_permission(
     code = cli.record(config, FakeTranscriber({}), wait_for_stop=lambda recording: None)
     assert code == 1
     assert "microphone permission is missing" in capsys.readouterr().err
+
+
+def test_a_start_that_waits_for_a_permission_can_be_given_up(
+    config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_CAPTURE", "waits-forever")
+    aborts = []
+
+    def waiting(reason: str) -> None:
+        aborts[0]()  # the user cancels while Cribe waits
+
+    with pytest.raises(CaptureError):
+        start_recording(config, now=at_two, on_waiting=waiting, on_abortable=aborts.append)
+    assert list(config.recordings_dir.iterdir()) == []
+
+
+def test_a_helper_that_died_says_why(config: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FAKE_CAPTURE", "dies")
+    recording = start_recording(config, now=at_two)
+    recording.wait(timeout=5)
+    assert not recording.running
+    assert recording.failure == "capture stopped: the stream ended"
+
+
+def test_a_recording_stopped_on_purpose_has_no_failure(config: Config) -> None:
+    recording = start_recording(config, now=at_two)
+    recording.stop()
+    assert recording.failure == ""

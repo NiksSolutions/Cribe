@@ -95,6 +95,7 @@ class ControlServer:
             self._reload()
         return {
             "error": session.last_error,
+            "notice": session.notice,
             "settings_pending": self._reload_wanted,
             "state": state.value,
             "seconds": int((datetime.now() - since).total_seconds()) if since else 0,

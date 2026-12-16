@@ -59,6 +59,10 @@ class Config:
     recordings_dir: Path = field(default_factory=lambda: _SUPPORT / "recordings")
     # Keep the audio after its transcript was written (it is deleted otherwise).
     keep_audio: bool = False
+    # A recording stops by itself after this many minutes without sound; 0: never.
+    silence_stop_minutes: float = 15.0
+    # ... and after this many hours whatever happens; 0: never.
+    max_recording_hours: float = 4.0
     # The cribe-capture binary; capture/build.sh puts it next to the package.
     capture_helper: Path = field(
         default_factory=lambda: Path(__file__).parent / "bin" / "cribe-capture"
@@ -71,6 +75,8 @@ SETTING_HELP = {
     "user_name": "Your name in the transcript: everything on the microphone track.",
     "language": 'Spoken language as a code ("de", "en"), or "auto" to detect it.',
     "keep_audio": "Keep the audio after its transcript was written. It is deleted otherwise.",
+    "silence_stop_minutes": "Stop a recording after this many minutes of silence. 0: never.",
+    "max_recording_hours": "Stop a recording after this many hours in any case. 0: never.",
     "match_threshold": "How similar (0 to 1) a voice must be to a known one to get that name.",
     "ask_threshold": "Below this similarity (0 to 1) a voice counts as unknown.",
     "speaker_threshold": (
@@ -102,6 +108,8 @@ def _coerce(key: str, value: object, source: str) -> object:
     if kind is float and isinstance(value, int | float) and not isinstance(value, bool):
         if key in _THRESHOLDS and not 0 <= value <= 1:
             raise ConfigError(f"{source}: setting '{key}' must be between 0 and 1")
+        if value < 0:
+            raise ConfigError(f"{source}: setting '{key}' must not be negative")
         return float(value)
     if kind is str and isinstance(value, str) and value.strip():
         return value.strip()
