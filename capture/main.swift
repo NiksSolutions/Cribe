@@ -1,6 +1,7 @@
 // cribe-capture: records the microphone and the system audio as two WAV tracks.
 //
-//   cribe-capture --out <folder>
+//   cribe-capture --out <folder> [--microphone auto|default|<name>]
+//   cribe-capture --list-microphones       print the microphones as JSON
 //   cribe-capture --check                  print the state of both permissions as JSON
 //   cribe-capture --request-permissions    make macOS ask for them, then print the state
 //
@@ -169,7 +170,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         system = try TrackWriter(url: folder.appendingPathComponent("system.wav"))
     }
 
-    func start() async throws {
+    func start(microphone: AVCaptureDevice?) async throws {
         emit("waiting", ["for": "screen and system audio permission"])
         let content = try await SCShareableContent.excludingDesktopWindows(
             false, onScreenWindowsOnly: false)
@@ -185,6 +186,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         configuration.sampleRate = 48_000
         configuration.channelCount = 1
         configuration.captureMicrophone = true
+        if let microphone {
+            configuration.microphoneCaptureDeviceID = microphone.uniqueID
+        }
         // Video cannot be switched off; keep it as cheap as possible.
         configuration.width = 2
         configuration.height = 2
@@ -197,7 +201,13 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         startedAt = Date()
         try await stream.startCapture()
         self.stream = stream
-        emit("started", ["time": ISO8601DateFormatter().string(from: startedAt)])
+        let used = microphone ?? AVCaptureDevice.default(for: .audio)
+        emit(
+            "started",
+            [
+                "time": ISO8601DateFormatter().string(from: startedAt),
+                "microphone": used?.localizedName ?? "",
+            ])
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer,
@@ -258,16 +268,70 @@ if CommandLine.arguments.dropFirst().first == "--request-permissions" {
     dispatchMain()
 }
 
+// MARK: - microphones
+
+// Transport types of audio devices, as four-character codes.
+let bluetoothTransports: Set<Int32> = [0x626C_7565, 0x626C_6561]  // 'blue', 'blea'
+let builtInTransport: Int32 = 0x626C_746E  // 'bltn'
+
+func microphones() -> [AVCaptureDevice] {
+    AVCaptureDevice.DiscoverySession(
+        deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified
+    ).devices
+}
+
+/// The microphone to record, or nil for the system's default.
+///
+/// "auto" avoids a Bluetooth microphone: using one switches the headphones to
+/// their low-quality call mode, and everything the user hears turns muffled.
+func chooseMicrophone(_ setting: String) -> AVCaptureDevice? {
+    switch setting {
+    case "default":
+        return nil
+    case "auto":
+        guard let usual = AVCaptureDevice.default(for: .audio),
+            bluetoothTransports.contains(usual.transportType)
+        else { return nil }
+        return microphones().first { $0.transportType == builtInTransport }
+    default:
+        if let named = microphones().first(where: { $0.localizedName == setting }) {
+            return named
+        }
+        emit("warning", ["message": "microphone '\(setting)' not found, using the system's default"])
+        return nil
+    }
+}
+
+if CommandLine.arguments.dropFirst().first == "--list-microphones" {
+    let usual = AVCaptureDevice.default(for: .audio)?.uniqueID
+    emit(
+        "microphones",
+        [
+            "devices": microphones().map {
+                [
+                    "name": $0.localizedName,
+                    "bluetooth": bluetoothTransports.contains($0.transportType),
+                    "default": $0.uniqueID == usual,
+                ] as [String: Any]
+            }
+        ])
+    exit(0)
+}
+
+let usage = "usage: cribe-capture --out <folder> [--microphone auto|default|<name>]"
 var folder: URL?
+var microphoneSetting = "auto"
 var arguments = CommandLine.arguments.dropFirst().makeIterator()
 while let argument = arguments.next() {
     if argument == "--out", let value = arguments.next() {
         folder = URL(fileURLWithPath: value, isDirectory: true)
+    } else if argument == "--microphone", let value = arguments.next() {
+        microphoneSetting = value
     } else {
-        fail(2, "usage: cribe-capture --out <folder>")
+        fail(2, usage)
     }
 }
-guard let folder else { fail(2, "usage: cribe-capture --out <folder>") }
+guard let folder else { fail(2, usage) }
 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
 // Stop on SIGINT and SIGTERM. The default handlers would kill the process before
@@ -311,7 +375,7 @@ Task {
 
     do {
         let starting = try Recorder(folder: folder)
-        try await starting.start()
+        try await starting.start(microphone: chooseMicrophone(microphoneSetting))
         recorder = starting
     } catch let error as NSError
         where error.domain == SCStreamErrorDomain

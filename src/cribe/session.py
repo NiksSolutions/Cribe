@@ -80,6 +80,7 @@ class Session:
         self.state = State.IDLE
         self.progress = ""  # what Cribe is doing or waiting for, for the menu
         self.recording_since: datetime | None = None
+        self.microphone = ""  # the one being recorded, by name
         self.last_transcript: Path | None = None
         # Both stay until the next start, for the window.
         self.last_error: str | None = None
@@ -119,6 +120,7 @@ class Session:
             return
         self.progress = ""
         self.recording_since = datetime.now()
+        self.microphone = str(getattr(recording, "microphone", ""))
         self._started_at = self._last_sound = self._clock()
         self._recording = recording
         self.state = State.RECORDING

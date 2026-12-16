@@ -38,7 +38,10 @@ if mode == "waits-forever":
     signal.pause()
 if mode == "asks-first":
     print(json.dumps({"event": "waiting", "for": "microphone permission"}), flush=True)
-print(json.dumps({"event": "started", "time": "2026-12-15T13:00:00Z"}), flush=True)
+asked = sys.argv[sys.argv.index("--microphone") + 1] if "--microphone" in sys.argv else ""
+used = "MacBook Pro Microphone" if asked in ("auto", "default") else asked
+started = {"event": "started", "time": "2026-12-15T13:00:00Z", "microphone": used}
+print(json.dumps(started), flush=True)
 if mode == "dies":
     print("cribe-capture: capture stopped: the stream ended", file=sys.stderr)
     sys.exit(1)

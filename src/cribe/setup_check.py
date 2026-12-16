@@ -288,6 +288,26 @@ class Setup:
         except (OSError, ValueError, KeyError, IndexError, subprocess.TimeoutExpired):
             return unknown
 
+    def microphones(self) -> list[dict[str, Any]]:
+        """The microphones macOS knows: name, whether Bluetooth, whether the system's default."""
+        if not self._present("capture_helper"):
+            return []
+        try:
+            done = subprocess.run(
+                [str(self._config.capture_helper), "--list-microphones"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=5,
+            )
+            devices: list[dict[str, Any]] = json.loads(done.stdout.strip().splitlines()[-1])[
+                "devices"
+            ]
+            return devices
+        except (OSError, ValueError, KeyError, IndexError, subprocess.TimeoutExpired):
+            return []
+
     def permissions(self) -> dict[str, str]:
         """State of both permissions.
 

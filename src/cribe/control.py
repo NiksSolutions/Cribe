@@ -100,6 +100,7 @@ class ControlServer:
             "state": state.value,
             "seconds": int((datetime.now() - since).total_seconds()) if since else 0,
             "progress": session.progress,
+            "microphone": session.microphone if state.value == "recording" else "",
             "left_over": [left.label for left in self._left_over()] if idle else [],
             "last_transcript": session.last_transcript.name if session.last_transcript else None,
         }

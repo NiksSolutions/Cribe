@@ -64,6 +64,10 @@ class Config:
     match_threshold: float = 0.6
     # Between this and match_threshold Cribe asks instead of naming.
     ask_threshold: float = 0.4
+    # Which microphone records the user: "auto" (the system's, but never a Bluetooth
+    # headset's: using that one makes the headphones sound muffled), "default"
+    # (the system's, whatever it is), or the name of a microphone.
+    microphone: str = "auto"
     # Spoken language as a whisper code ("de", "en"), or "auto" to detect it.
     language: str = "auto"
     # Name or path of the whisper.cpp command line tool.
@@ -88,6 +92,7 @@ class Config:
 SETTING_HELP = {
     "output_dir": "Folder the transcripts are written to.",
     "user_name": "Your name in the transcript: everything on the microphone track.",
+    "microphone": "The microphone that records you.",
     "language": 'Spoken language as a code ("de", "en"), or "auto" to detect it.',
     "keep_audio": "Keep the audio after its transcript was written. It is deleted otherwise.",
     "silence_stop_minutes": "Stop a recording after this many minutes of silence. 0: never.",

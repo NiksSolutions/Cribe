@@ -138,3 +138,16 @@ def test_a_recording_stopped_on_purpose_has_no_failure(config: Config) -> None:
     recording = start_recording(config, now=at_two)
     recording.stop()
     assert recording.failure == ""
+
+
+def test_the_chosen_microphone_is_passed_on_and_the_used_one_is_noted(config: Config) -> None:
+    recording = start_recording(config, now=at_two)
+    assert recording.microphone == "MacBook Pro Microphone"  # "auto" is the default
+    folder = recording.stop()
+    assert json.loads((folder / "session.json").read_text())["microphone"] == (
+        "MacBook Pro Microphone"
+    )
+
+    named = start_recording(replace(config, microphone="Studio Mic"), now=at_two)
+    assert named.microphone == "Studio Mic"
+    named.stop()

@@ -103,7 +103,7 @@
   .row + .row { border-top: 1px solid var(--line); }
   .setting { display: grid; grid-template-columns: 1fr 300px; gap: 4px 18px; padding: 7px 0; align-items: center; }
   .setting + .setting { border-top: 1px solid var(--line); }
-  .setting input[type=text], .setting input[type=number] { width: 100%; }
+  .setting input[type=text], .setting input[type=number], .setting select { width: 100%; }
   .setting code { font-size: 12px; }
   .savebar { position: sticky; bottom: -28px; background: var(--bg); padding: 14px 0; display: flex; gap: 14px; align-items: center; border-top: 1px solid var(--line); margin-top: 8px; }
   .error { color: var(--red); }
@@ -214,7 +214,7 @@ function showStatus(status) {
   } else if (status.state === "recording") {
     dot.classList.add("recording");
     $("state").textContent = `Recording  ${clock(status.seconds)}`;
-    $("detail").textContent = "Microphone and system audio";
+    $("detail").textContent = status.microphone ? `${status.microphone} and system audio` : "Microphone and system audio";
     toggle.textContent = "Stop recording";
     toggle.className = "stop";
     toggle.disabled = false;
@@ -433,6 +433,10 @@ async function showSettings() {
   const rows = settings.map((setting) => {
     let input;
     if (setting.kind === "bool") input = el("input", { type: "checkbox", checked: setting.value });
+    else if (setting.kind === "choice") {
+      input = el("select", {}, ...setting.options.map((option) => el("option", { value: option.value }, option.label)));
+      input.value = setting.value;
+    }
     else if (setting.kind === "number") input = el("input", { type: "number", step: "0.05", min: "0", max: "1", value: setting.value });
     else input = el("input", { type: "text", value: setting.value, spellcheck: false });
     input.id = `setting-${setting.name}`;
@@ -444,6 +448,7 @@ async function showSettings() {
     const current = () => setting.kind === "bool" ? input.checked : setting.kind === "number" ? Number(input.value) : input.value;
     const mark = () => { reset.hidden = current() === setting.default; };
     input.addEventListener("input", mark);
+    input.addEventListener("change", mark);
     mark();
     const shown = setting.kind === "bool" ? (setting.default ? "on" : "off") : setting.default;
     return el("div", { class: "setting" },

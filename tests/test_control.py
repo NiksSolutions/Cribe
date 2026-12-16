@@ -70,6 +70,7 @@ def test_status_start_stop_from_the_window(api: WindowApi, world: World) -> None
         "state": "idle",
         "seconds": 0,
         "progress": "",
+        "microphone": "",
         "left_over": [],
         "last_transcript": None,
     }

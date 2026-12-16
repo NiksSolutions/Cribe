@@ -53,6 +53,10 @@ For naming, Cribe keeps up to 8 seconds of each unnamed speaker's voice in `voic
 
 Transcripts, the voice library (fingerprints, no audio) and, until you name or dismiss them, short voice clips of unnamed speakers. Clips are deleted after 30 days (`clip_days`). A recording without a transcript is kept until you process it or delete it in the window; Cribe never deletes one by itself. Models downloaded from the Setup page are checked against a known checksum before they are installed.
 
+### Bluetooth headphones
+
+Bluetooth headphones cannot play in full quality while their own microphone is in use: macOS switches them to a call mode, and everything you hear turns dull. So that starting a recording does not do this, Cribe records you through the Mac's built-in microphone whenever the system's input is a Bluetooth headset (`microphone = "auto"`). Settings has the choice of microphone. In a call, the call app usually uses the headset's microphone anyway, and then the headphones are in that mode with or without Cribe.
+
 ### When something goes wrong
 
 A recording stops by itself after 15 minutes without sound and after 4 hours at the latest (both are settings; 0 switches one off), and Cribe tells you why. If the recording helper dies during a meeting, Cribe notices, says so, and transcribes what it has. A transcript is never overwritten.
@@ -93,6 +97,7 @@ speaker_threshold = 0.5                         # higher: fewer speakers are tol
 match_threshold = 0.6                           # voice similarity (0 to 1) needed to use a known name
 ask_threshold = 0.4                             # below this a voice counts as unknown
 voices_dir = "~/Library/Application Support/Cribe/voices"
+microphone = "auto"                              # "auto": never a Bluetooth headset's; "default"; or a microphone's name
 language = "auto"                               # or "de", "en"
 whisper_cli = "whisper-cli"
 silence_stop_minutes = 15                       # stop a recording after this much silence; 0: never

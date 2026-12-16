@@ -25,8 +25,9 @@ class CaptureError(Exception):
 class Recording:
     """A capture in progress."""
 
-    def __init__(self, folder: Path, helper: subprocess.Popen[str]) -> None:
+    def __init__(self, folder: Path, helper: subprocess.Popen[str], microphone: str = "") -> None:
         self.folder = folder
+        self.microphone = microphone  # the name of the one that is recorded
         self._helper = helper
         self._stopped = False
 
@@ -80,7 +81,7 @@ def start_recording(
 
     folder = _new_folder(config.recordings_dir, now())
     process = subprocess.Popen(
-        [str(helper), "--out", str(folder)],
+        [str(helper), "--out", str(folder), "--microphone", config.microphone],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -89,11 +90,13 @@ def start_recording(
     )
     assert process.stdout and process.stderr
     on_abortable(process.kill)
+    microphone = ""
     for line in process.stdout:
         event = json.loads(line)
         if event["event"] == "waiting":
             on_waiting(event["for"])
         elif event["event"] == "started":
+            microphone = event.get("microphone", "")
             break
     else:
         # The helper ended without ever recording.
@@ -106,8 +109,9 @@ def start_recording(
 
     # The start is noted now, not before: a permission question can take minutes.
     start = now().isoformat(timespec="seconds")
-    (folder / SESSION_FILE).write_text(json.dumps({"start": start}), encoding="utf-8")
-    return Recording(folder, process)
+    session = {"start": start, "microphone": microphone}
+    (folder / SESSION_FILE).write_text(json.dumps(session, ensure_ascii=False), encoding="utf-8")
+    return Recording(folder, process, microphone)
 
 
 def _new_folder(root: Path, started: datetime) -> Path:

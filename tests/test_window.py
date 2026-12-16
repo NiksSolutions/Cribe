@@ -294,3 +294,30 @@ def test_opening_the_window_clears_out_expired_clips(config: Config, tmp_path: P
     WindowApi(config, tmp_path / "config.toml", control_socket=tmp_path / "no.sock")
     assert not list((config.voices_dir / "pending").rglob("*.wav"))
     assert not (config.voices_dir / "pending" / path.stem).exists()
+
+
+def test_the_microphone_setting_offers_the_microphones_there_are(
+    config: Config, tmp_path: Path
+) -> None:
+    from dataclasses import replace
+
+    helper = tmp_path / "cribe-capture"
+    helper.write_text(
+        "#!/bin/sh\n"
+        'echo \'{"event":"microphones","devices":['
+        '{"name":"MacBook Pro Microphone","bluetooth":false,"default":false},'
+        '{"name":"AirPods Pro","bluetooth":true,"default":true}]}\'\n'
+    )
+    helper.chmod(0o755)
+    config = replace(config, capture_helper=helper, microphone="Old Headset")
+    api = WindowApi(config, tmp_path / "config.toml", control_socket=tmp_path / "no.sock")
+    row = {r["name"]: r for r in api.settings()}["microphone"]
+    assert row["kind"] == "choice" and row["value"] == "Old Headset" and row["default"] == "auto"
+    assert [(o["value"], o["label"]) for o in row["options"]] == [
+        ("auto", "Automatic (never a Bluetooth headset's microphone)"),
+        ("default", "The Mac's current input"),
+        ("MacBook Pro Microphone", "MacBook Pro Microphone"),
+        ("AirPods Pro", "AirPods Pro (Bluetooth)"),
+        ("Old Headset", "Old Headset (not connected)"),
+    ]
+    assert api.save_settings({"microphone": "AirPods Pro"})["ok"] is True

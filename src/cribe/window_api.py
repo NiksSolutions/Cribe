@@ -179,17 +179,30 @@ class WindowApi:
         for name in SETTING_HELP:  # in the order worth reading
             value, default = getattr(self._config, name), getattr(defaults, name)
             kind = {bool: "bool", float: "number"}.get(type(default), "text")
-            rows.append(
-                {
-                    "name": name,
-                    "kind": kind,
-                    "value": _plain(value),
-                    "default": _plain(default),
-                    "help": SETTING_HELP[name],
-                }
-            )
+            row = {
+                "name": name,
+                "kind": kind,
+                "value": _plain(value),
+                "default": _plain(default),
+                "help": SETTING_HELP[name],
+            }
+            if name == "microphone":
+                row |= {"kind": "choice", "options": self._microphone_options(str(value))}
+            rows.append(row)
         assert {row["name"] for row in rows} == {item.name for item in fields(Config)}
         return rows
+
+    def _microphone_options(self, current: str) -> list[dict[str, str]]:
+        options = [
+            {"value": "auto", "label": "Automatic (never a Bluetooth headset's microphone)"},
+            {"value": "default", "label": "The Mac's current input"},
+        ]
+        for device in self._setup.microphones():
+            label = device["name"] + (" (Bluetooth)" if device.get("bluetooth") else "")
+            options.append({"value": device["name"], "label": label})
+        if current not in {option["value"] for option in options}:
+            options.append({"value": current, "label": f"{current} (not connected)"})
+        return options
 
     def save_settings(self, values: dict[str, Any]) -> dict[str, Any]:
         """Write the config file and tell the menu bar app: {"ok": True, ...} or {"error": ...}.

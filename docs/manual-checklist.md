@@ -68,3 +68,9 @@ After `make app`.
 - [ ] On Setup, "Ask now" makes macOS ask for the microphone and for screen and system audio recording in the name of Cribe (not Terminal, not Python).
 - [ ] A recording started from the app ends in a transcript, with umlauts intact.
 - [ ] Quit Cribe in the menu bar closes the window too.
+
+## Bluetooth headphones
+
+- [ ] With Bluetooth headphones as the Mac's input and output, play music and start a recording: the music keeps its full sound, and the window says "MacBook Pro Microphone and system audio".
+- [ ] Settings > microphone lists the headset marked "(Bluetooth)". Choosing it and recording again makes the music dull (that is macOS, and shows the setting is obeyed).
+- [ ] The transcript of the first recording has your words under your name.
