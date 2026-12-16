@@ -180,3 +180,10 @@ def test_setup_is_ready_only_when_nothing_is_missing(config: Config, tmp_path: P
         '#!/bin/sh\necho \'{"event":"permissions","microphone":"granted","screen":"granted"}\'\n'
     )
     assert api.setup()["ready"] is True
+
+
+def test_paths_in_the_home_folder_are_shown_with_a_tilde(config: Config) -> None:
+    inside = replace(config, model_path=Path.home() / "models" / "whisper.bin")
+    found = rows(Setup(inside))
+    assert found["model_path"]["detail"] == "~/models/whisper.bin"
+    assert found["whisper_cli"]["detail"] == "no-such-whisper-cli"

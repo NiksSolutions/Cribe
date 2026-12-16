@@ -131,6 +131,12 @@ def fetch(url: str, target: Path, on_percent: Callable[[int], None]) -> None:
     part.replace(target)
 
 
+def _short(path: str) -> str:
+    """The path as people write it: `~` for the home folder."""
+    home = str(Path.home())
+    return "~" + path[len(home) :] if path.startswith(home + "/") else path
+
+
 class Setup:
     def __init__(
         self,
@@ -177,7 +183,7 @@ class Setup:
                     "key": key,
                     "title": title,
                     "ok": present,
-                    "detail": str(getattr(self._config, key)),
+                    "detail": _short(str(getattr(self._config, key))),
                     "without": "" if present else _WITHOUT[key],
                     "action": action,
                     "action_label": label,

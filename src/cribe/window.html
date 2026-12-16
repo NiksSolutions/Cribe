@@ -39,20 +39,22 @@
     -webkit-user-select: text; user-select: text;
   }
   input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  h2 { font-size: 14px; margin: 0 0 10px; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  h2 { font-size: 12px; margin: 0 0 4px; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); }
+  p.lead { margin: 0 0 4px; }
   .soft { color: var(--soft); }
   .small { font-size: 12px; }
 
   /* sidebar */
   #side {
-    width: 250px; flex: none; background: var(--side); border-right: 1px solid var(--line);
+    width: 236px; flex: none; background: var(--side); border-right: 1px solid var(--line);
     display: flex; flex-direction: column; min-height: 0;
   }
-  #record { padding: 16px 14px 14px; border-bottom: 1px solid var(--line); }
+  #record { padding: 12px 12px 12px; border-bottom: 1px solid var(--line); }
   #record .state { display: flex; align-items: center; gap: 8px; font-weight: 600; min-height: 22px; }
-  #record .detail { min-height: 18px; margin: 2px 0 10px; }
-  #record button { width: 100%; padding: 7px 12px; }
+  #record .detail { margin: 1px 0 8px; }
+  #record .detail:empty { margin-bottom: 6px; }
+  #record button { width: 100%; padding: 6px 12px; }
   #record #leftover, #record #leftover-delete { margin-top: 8px; text-align: left; width: auto; display: block; }
   #record #leftover-delete { color: var(--soft); margin-top: 3px; }
   #record [hidden] { display: none !important; }
@@ -61,51 +63,57 @@
   .dot.busy { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .35; } }
   @media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
-  nav { display: flex; gap: 4px; padding: 10px 10px 6px; }
-  nav button { flex: 1; border: 0; background: none; padding: 5px 0; color: var(--soft); font-size: 13px; }
+  nav { display: flex; gap: 2px; padding: 8px 8px 4px; }
+  nav button { flex: 1; border: 0; background: none; padding: 4px 0; color: var(--soft); font-size: 12.5px; }
   nav button.todo::after { content: " •"; color: var(--warn); font-weight: 700; }
   nav button[aria-current=true] { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
-  #list { overflow-y: auto; flex: 1; padding: 4px 8px 12px; }
-  .item { padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  #list { overflow-y: auto; flex: 1; padding: 4px 6px 10px; }
+  #list .nothing { padding: 8px 10px; }
+  .item { padding: 6px 9px; border-radius: 7px; cursor: pointer; }
   .item:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
   .item[aria-current=true] { background: var(--accent); color: var(--accent-text); }
   .item[aria-current=true] .soft { color: inherit; opacity: .8; }
-  .item .top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .item .top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
   .item .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .badge {
-    font-size: 11px; font-weight: 600; border-radius: 9px; padding: 0 7px; background: var(--warn-bg);
+    font-size: 10.5px; font-weight: 600; border-radius: 9px; padding: 0 6px; background: var(--warn-bg);
     color: var(--warn); white-space: nowrap;
   }
 
   /* main */
-  main { flex: 1; min-width: 0; overflow-y: auto; padding: 22px 28px 40px; }
+  main { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 22px 28px; }
+  main > * { max-width: 860px; }
   .empty { max-width: 420px; margin: 18vh auto 0; text-align: center; color: var(--soft); }
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
   .actions { display: flex; gap: 8px; flex: none; }
   .warning { margin-top: 12px; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); }
-  .card { margin-top: 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
-  .speaker { display: grid; grid-template-columns: 34px 1fr 210px auto; gap: 10px; align-items: center; padding: 8px 0; }
+  .card { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .speaker { display: grid; grid-template-columns: 30px 1fr 200px auto; gap: 10px; align-items: center; padding: 6px 0; }
   .speaker + .speaker { border-top: 1px solid var(--line); }
-  .speaker .play { width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+  .speaker .play { width: 30px; height: 30px; padding: 0; border-radius: 50%; }
   .speaker .sample { min-width: 0; }
   .speaker .sample q { display: block; -webkit-user-select: text; user-select: text; }
   .card .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
-  #turns { margin-top: 22px; -webkit-user-select: text; user-select: text; cursor: text; }
-  .turn { display: grid; grid-template-columns: 70px 1fr; gap: 4px 12px; padding: 7px 0; }
+  #turns { margin-top: 14px; -webkit-user-select: text; user-select: text; cursor: text; }
+  .turn { display: grid; grid-template-columns: 62px 1fr; gap: 4px 10px; padding: 5px 0; }
   .turn time { color: var(--soft); font-variant-numeric: tabular-nums; font-size: 12px; padding-top: 2px; }
   .turn .name { font-weight: 600; }
   .turn.me .name { color: var(--accent); }
-  .row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; gap: 12px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; gap: 12px; }
   .row + .row { border-top: 1px solid var(--line); }
-  .setting { display: grid; grid-template-columns: 1fr 300px; gap: 6px 20px; padding: 11px 0; align-items: center; }
+  .setting { display: grid; grid-template-columns: 1fr 300px; gap: 4px 18px; padding: 7px 0; align-items: center; }
   .setting + .setting { border-top: 1px solid var(--line); }
   .setting input[type=text], .setting input[type=number] { width: 100%; }
   .setting code { font-size: 12px; }
-  .savebar { position: sticky; bottom: -40px; background: var(--bg); padding: 14px 0; display: flex; gap: 14px; align-items: center; border-top: 1px solid var(--line); margin-top: 8px; }
+  .savebar { position: sticky; bottom: -28px; background: var(--bg); padding: 14px 0; display: flex; gap: 14px; align-items: center; border-top: 1px solid var(--line); margin-top: 8px; }
   .error { color: var(--red); }
   #record-notice { margin-top: 8px; }
   #record-error { margin-top: 8px; -webkit-user-select: text; user-select: text; }
-  .component { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 10px; padding: 10px 0; align-items: start; }
+  .component { display: grid; grid-template-columns: 18px 1fr auto; gap: 2px 8px; padding: 8px 0; align-items: start; }
+  .have { display: grid; grid-template-columns: 18px auto 1fr; gap: 8px; padding: 4px 0; align-items: baseline; }
+  .have .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; direction: rtl; }
+  .have + .component, .component + .have { border-top: 1px solid var(--line); }
+  .card .note { margin: 6px 0 2px; }
   .component + .component { border-top: 1px solid var(--line); }
   .component .mark { font-weight: 700; color: var(--warn); }
   .component .mark.ok { color: #2e9e5b; }
@@ -290,40 +298,43 @@ $("leftover-delete").addEventListener("click", async () => {
 
 // --- navigation
 
+function setView(next) {
+  view = next;
+  for (const tab of document.querySelectorAll("nav button")) {
+    tab.setAttribute("aria-current", String(tab.dataset.view === view));
+  }
+  return showList();
+}
 for (const button of document.querySelectorAll("nav button")) {
-  button.addEventListener("click", () => {
-    view = button.dataset.view;
-    for (const other of document.querySelectorAll("nav button")) {
-      other.setAttribute("aria-current", String(other === button));
-    }
-    showList();
-  });
+  button.addEventListener("click", () => setView(button.dataset.view));
 }
 
+// The meetings stay in the sidebar on every page; the tabs change the main part.
 async function showList() {
-  const list = $("list");
-  if (view === "voices") { list.replaceChildren(); return showVoices(); }
-  if (view === "settings") { list.replaceChildren(); return showSettings(); }
-  if (view === "setup") { list.replaceChildren(); return showSetup(); }
   const meetings = await api.meetings();
+  if (meetings.length && !meetings.some((meeting) => meeting.file === selected)) selected = meetings[0].file;
+  const open = (file) => { selected = file; setView("meetings"); };
+  $("list").replaceChildren(...(meetings.length ? meetings.map((meeting) =>
+    el("div", {
+      class: "item", role: "button", tabIndex: 0,
+      "aria-current": String(view === "meetings" && meeting.file === selected),
+      onclick: () => open(meeting.file),
+      onkeydown: (event) => { if (event.key === "Enter") open(meeting.file); },
+    },
+      el("div", { class: "top" },
+        el("span", {}, `${meeting.date}  ${meeting.start}`),
+        meeting.unnamed ? el("span", { class: "badge", title: "Speakers without a name" }, `${meeting.unnamed} unnamed`) : null),
+      el("div", { class: "who soft small" }, `${meeting.duration_min} min · ${meeting.speakers.join(", ") || "no speech"}`)))
+    : [el("div", { class: "soft small nothing" }, "No meetings yet")]));
+  if (view === "voices") return showVoices();
+  if (view === "settings") return showSettings();
+  if (view === "setup") return showSetup();
   if (!meetings.length) {
-    list.replaceChildren();
     $("main").replaceChildren(el("div", { class: "empty" },
       el("h1", {}, "No meetings yet"),
       el("p", {}, "Start a recording. When you stop it, the transcript appears here.")));
     return;
   }
-  if (!meetings.some((meeting) => meeting.file === selected)) selected = meetings[0].file;
-  list.replaceChildren(...meetings.map((meeting) =>
-    el("div", {
-      class: "item", role: "button", tabIndex: 0, "aria-current": String(meeting.file === selected),
-      onclick: () => { selected = meeting.file; showList(); },
-      onkeydown: (event) => { if (event.key === "Enter") { selected = meeting.file; showList(); } },
-    },
-      el("div", { class: "top" },
-        el("span", {}, `${meeting.date}  ${meeting.start}`),
-        meeting.unnamed ? el("span", { class: "badge", title: "Speakers without a name" }, `${meeting.unnamed} unnamed`) : null),
-      el("div", { class: "who soft small" }, `${meeting.duration_min} min · ${meeting.speakers.join(", ") || "no speech"}`))));
   showMeeting(await api.meeting(selected));
 }
 
@@ -477,40 +488,54 @@ async function showSetup() {
   markSetup(state);
   if (view !== "setup") return;
   const act = async (call) => { await call; showSetup(); };
-  const components = state.components.map((part) => el("div", { class: "component" },
-    el("span", { class: part.ok ? "mark ok" : "mark", "aria-label": part.ok ? "present" : "missing" }, part.ok ? "✓" : "!"),
-    el("div", {},
-      el("strong", {}, part.title),
-      part.ok ? null : el("div", {}, `Missing. ${part.without}`),
-      el("div", { class: "path soft small" }, part.detail),
-      part.hint ? el("div", { class: "small" }, part.hint) : null,
-      part.error ? el("div", { class: "small error" }, `Failed: ${part.error}`) : null),
-    el("div", { class: "side" },
-      part.busy ? el("span", { class: "soft small" }, part.busy) : null,
-      part.action && !part.busy ? el("button", { class: "primary",
-        onclick: () => act(part.action === "build" ? api.build_helper() : api.download(part.key)) }, part.action_label) : null)));
+
+  // In place: one line. Missing: what it costs, and the way to get it.
+  const line = (title, detail) => el("div", { class: "have" },
+    el("span", { class: "mark ok", "aria-label": "in place" }, "✓"),
+    el("strong", {}, title),
+    el("span", { class: "path soft small", title: detail }, el("bdi", {}, detail)));
+  const todo = (mark, title, lines, side) => el("div", { class: "component" },
+    el("span", { class: "mark", "aria-label": "missing" }, mark),
+    el("div", {}, el("strong", {}, title), ...lines),
+    el("div", { class: "side" }, ...side));
+
+  const components = state.components.map((part) => part.ok ? line(part.title, part.detail) : todo("!", part.title, [
+    el("div", {}, `Missing. ${part.without}`),
+    el("div", { class: "path soft small" }, part.detail),
+    part.hint ? el("div", { class: "small" }, part.hint) : null,
+    part.error ? el("div", { class: "small error" }, `Failed: ${part.error}`) : null,
+  ], [
+    part.busy ? el("span", { class: "soft small" }, part.busy) : null,
+    part.action && !part.busy ? el("button", { class: "primary",
+      onclick: () => act(part.action === "build" ? api.build_helper() : api.download(part.key)) }, part.action_label) : null,
+  ]));
 
   const permissions = PERMISSIONS.map(([key, title, without]) => {
     const value = state.permissions[key];
-    const ok = value === "granted";
-    return el("div", { class: "component" },
-      el("span", { class: ok ? "mark ok" : "mark" }, ok ? "✓" : value === "unknown" ? "?" : "!"),
-      el("div", {},
-        el("strong", {}, title),
-        ok ? null : el("div", {}, value === "unknown" ? "Cannot be checked until the recording helper is there." : `Not allowed yet (${value}). ${without}`)),
-      el("div", { class: "side" },
-        value === "not asked" || (key === "screen" && value === "not granted")
-          ? el("button", { class: "primary", onclick: () => act(api.request_permissions()) }, "Ask now") : null,
-        ok || value === "unknown" ? null : el("button", { onclick: () => api.open_privacy_settings(key) }, "Open System Settings")));
+    if (value === "granted") return line(title, "allowed");
+    const unknown = value === "unknown";
+    return todo(unknown ? "?" : "!", title, [
+      el("div", {}, unknown ? "Cannot be checked until the recording helper is there." : `Not allowed yet. ${without}`),
+    ], [
+      value === "not asked" || (key === "screen" && value === "not granted")
+        ? el("button", { class: "primary", onclick: () => act(api.request_permissions()) }, "Ask now") : null,
+      unknown ? null : el("button", { onclick: () => api.open_privacy_settings(key) }, "Open System Settings"),
+    ]);
   });
+  const allowed = PERMISSIONS.every(([key]) => state.permissions[key] === "granted");
+  const sections = [
+    el("section", { class: "card" }, el("h2", {}, "Permissions"), ...permissions,
+      allowed ? null : el("p", { class: "soft small note" }, "macOS gives these to the app that started Cribe and may ask you to restart it afterwards.")),
+    el("section", { class: "card" }, el("h2", {}, "Programs and models"), ...components),
+  ];
+  // Whatever still needs doing comes first.
+  if (allowed && state.components.some((part) => !part.ok)) sections.reverse();
 
   const top = $("main").scrollTop;
   $("main").replaceChildren(
     el("h1", {}, "Setup"),
-    el("p", { class: "soft" }, state.ready ? "Everything Cribe needs is in place." : "Cribe needs the following before it can record and transcribe."),
-    el("section", { class: "card" }, el("h2", {}, "Programs and models"), ...components),
-    el("section", { class: "card" }, el("h2", {}, "Permissions"), ...permissions,
-      el("p", { class: "soft small" }, "macOS gives these permissions to the app Cribe was started from, such as Terminal, and may ask you to restart that app after you allow them.")));
+    el("p", { class: "soft lead" }, state.ready ? "Everything Cribe needs is in place." : "Cribe needs the following before it can record and transcribe."),
+    ...sections);
   $("main").scrollTop = top;
 }
 
@@ -520,10 +545,10 @@ window.addEventListener("pywebviewready", async () => {
   api = window.pywebview.api;
   markSetup(await api.setup());
   if (!setupReady && !(await api.meetings()).length) {
-    view = "setup";  // first run: begin where there is something to do
-    for (const tab of document.querySelectorAll("nav button")) tab.setAttribute("aria-current", String(tab.dataset.view === "setup"));
+    await setView("setup");  // first run: begin where there is something to do
+  } else {
+    await showList();
   }
-  await showList();
   await poll();
   setInterval(poll, 1000);
 });
