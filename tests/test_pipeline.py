@@ -160,3 +160,34 @@ def test_a_start_with_a_time_zone_is_shown_in_this_computers_time(
         monkeypatch.undo()
         time.tzset()
     assert path.name == "2026-12-15 0800.md"
+
+
+def test_a_long_monologue_is_split_into_paragraphs(recording: Path, tmp_path: Path) -> None:
+    sentence = "Das ist ein Satz mit ungefähr sechzig Zeichen, damit es zählt."
+    mic = [seg(i * 4, i * 4 + 4, sentence) for i in range(20)]  # no pause, ~1300 characters
+    text = run(recording, tmp_path, mic=mic, system=[])
+    body = text.split("---\n", 2)[2].strip()
+    paragraphs = body.split("\n\n")
+    assert len(paragraphs) == 3
+    assert all(p.startswith("**[") and "] Kim Muster:** " in p for p in paragraphs)
+    assert all(len(p.split(":** ", 1)[1]) <= 500 for p in paragraphs)
+    assert paragraphs[1].startswith("**[00:00:28] Kim Muster:**")  # its own timestamp
+    assert body.count(sentence) == 20  # nothing lost
+
+
+def test_a_pause_starts_a_new_paragraph(recording: Path, tmp_path: Path) -> None:
+    text = run(
+        recording,
+        tmp_path,
+        mic=[seg(1, 3, "Erster Gedanke."), seg(3.5, 5, "Gleich weiter."), seg(9, 11, "Neuer.")],
+        system=[],
+    )
+    assert "**[00:00:01] Kim Muster:** Erster Gedanke. Gleich weiter." in text
+    assert "**[00:00:09] Kim Muster:** Neuer." in text
+
+
+def test_one_very_long_segment_stays_whole(recording: Path, tmp_path: Path) -> None:
+    long = "Wort " * 200
+    text = run(recording, tmp_path, mic=[seg(0, 30, long), seg(30, 31, "Ende.")], system=[])
+    assert f"**[00:00:00] Kim Muster:** {long.strip()}\n" in text
+    assert "**[00:00:30] Kim Muster:** Ende." in text

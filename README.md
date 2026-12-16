@@ -63,6 +63,8 @@ A recording stops by itself after 15 minutes without sound and after 4 hours at 
 
 The audio of a recording is deleted once its transcript is written (set `keep_audio = true` to keep it) and never before. If Cribe or the Mac crashes, or transcription fails, the recording stays in `recordings_dir`: the app offers to process it at the next launch and in its menu, and `cribe recordings` lists what is left. `cribe-process <folder>` processes any of them by hand.
 
+Each paragraph of the transcript is one speaker, with the time it starts. A speaker who talks for long gets a new paragraph after a pause of 3 seconds or about 500 characters, each with its own time.
+
 ### Naming speakers
 
 ```sh

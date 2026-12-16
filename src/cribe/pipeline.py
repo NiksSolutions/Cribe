@@ -239,18 +239,35 @@ def _is_speech(segment: Segment) -> bool:
     return bool(text) and not _NON_SPEECH.match(text)
 
 
+# A speaker's paragraph ends at a pause this long, or once it is about this long,
+# so that a monologue does not become one line of several minutes.
+PARAGRAPH_PAUSE_SECONDS = 3.0
+PARAGRAPH_CHARACTERS = 500
+
+
 def _merge_turns(labelled: list[tuple[Segment, str]]) -> list[Turn]:
-    """Order segments by time; consecutive segments of one speaker become one turn."""
+    """Order segments by time and join them into paragraphs.
+
+    Consecutive segments of one speaker are joined, up to a pause or a length;
+    then the same speaker starts a new paragraph with its own timestamp.
+    """
     turns: list[Turn] = []
+    last_end = 0.0
     for segment, speaker in sorted(labelled, key=lambda pair: pair[0].start):
         if not _is_speech(segment):
             continue
         text = segment.text.strip()
-        if turns and turns[-1].speaker == speaker:
-            last = turns[-1]
+        last = turns[-1] if turns else None
+        if (
+            last is not None
+            and last.speaker == speaker
+            and segment.start - last_end < PARAGRAPH_PAUSE_SECONDS
+            and len(last.text) + 1 + len(text) <= PARAGRAPH_CHARACTERS
+        ):
             turns[-1] = Turn(last.start, speaker, f"{last.text} {text}")
         else:
             turns.append(Turn(segment.start, speaker, text))
+        last_end = max(last_end, segment.end) if last and last.speaker == speaker else segment.end
     return turns
 
 
