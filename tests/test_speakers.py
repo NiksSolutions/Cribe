@@ -89,4 +89,4 @@ def test_without_a_speaker_model_everyone_is_one_speaker_and_it_is_flagged(
 ) -> None:
     result = run(recording, [seg(0, 5, "Eins."), seg(5, 10, "Zwei.")], None)
     assert said(result) == [("Speaker 1", "Eins. Zwei.")]
-    assert result.transcript.warnings == ["speakers not separated"]
+    assert "speakers not separated" in result.transcript.warnings

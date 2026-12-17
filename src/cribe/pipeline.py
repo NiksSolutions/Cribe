@@ -24,6 +24,9 @@ from cribe.transcriber import Segment, Transcriber
 from cribe.transcript import Transcript, Turn, free_path, render
 from cribe.voices import VoiceLibrary, expire_clips, save_pending
 
+# Written instead of a passage the transcriber was unsure of.
+UNCLEAR = "[unverständlich]"
+
 # Whisper writes sounds as "[BLANK_AUDIO]", "(Musik)", "*Applaus*": not speech.
 _NON_SPEECH = re.compile(r"^(\[.*\]|\(.*\)|\*.*\*)$")
 
@@ -103,13 +106,19 @@ def transcribe_recording(
     mic_result = transcriber.transcribe(mic)
     on_progress("Transcribing the other participants (2 of 3)")
     system_result = transcriber.transcribe(system)
-    system_segments = [s for s in system_result.segments if _is_speech(s)]
+    mic_segments = [_clarify(s, config) for s in mic_result.segments if _is_speech(s)]
+    system_segments = [_clarify(s, config) for s in system_result.segments if _is_speech(s)]
 
-    warnings: list[str] = []
+    # Silent all through: most likely a muted microphone or a call without sound.
+    warnings: list[str] = [
+        f"{name} track silent"
+        for name, segments in (("mic", mic_segments), ("system", system_segments))
+        if not segments
+    ]
     fingerprints: dict[str, list[float]] = {}
     uncertain: dict[str, str] = {}
     clip_spans: dict[str, tuple[float, float]] = {}
-    labelled = [(s, config.user_name) for s in mic_result.segments]
+    labelled = [(s, config.user_name) for s in mic_segments]
     if speakers is None or not system_segments:
         labelled += [(s, "Speaker 1") for s in system_segments]
         if system_segments:
@@ -227,9 +236,16 @@ def _cut(track: Path, start: float, end: float) -> bytes:
     return out.getvalue()
 
 
+def _clarify(segment: Segment, config: Config) -> Segment:
+    """The segment, or "[unverständlich]" in its place if whisper was unsure of it."""
+    if segment.confidence >= config.unclear_below:
+        return segment
+    return Segment(segment.start, segment.end, UNCLEAR, segment.confidence)
+
+
 def _is_speech(segment: Segment) -> bool:
     text = segment.text.strip()
-    return bool(text) and not _NON_SPEECH.match(text)
+    return text == UNCLEAR or (bool(text) and not _NON_SPEECH.match(text))
 
 
 # A speaker's paragraph ends at a pause this long, or once it is about this long,
@@ -257,7 +273,9 @@ def _merge_turns(labelled: list[tuple[Segment, str]]) -> list[Turn]:
             and segment.start - last_end < PARAGRAPH_PAUSE_SECONDS
             and len(last.text) + 1 + len(text) <= PARAGRAPH_CHARACTERS
         ):
-            turns[-1] = Turn(last.start, speaker, f"{last.text} {text}")
+            # One mark for a stretch of unclear speech, not one per segment.
+            repeated = text == UNCLEAR and last.text.endswith(UNCLEAR)
+            turns[-1] = Turn(last.start, speaker, last.text if repeated else f"{last.text} {text}")
         else:
             turns.append(Turn(segment.start, speaker, text))
         last_end = max(last_end, segment.end) if last and last.speaker == speaker else segment.end

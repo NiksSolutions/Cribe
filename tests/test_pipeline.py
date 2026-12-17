@@ -5,7 +5,7 @@ from conftest import FakeTranscriber, seg
 
 from cribe.config import Config
 from cribe.pipeline import process
-from cribe.transcriber import TrackTranscript
+from cribe.transcriber import Segment, TrackTranscript
 
 
 def run(recording: Path, tmp_path: Path, mic: list, system: list, **kw: str) -> str:
@@ -206,3 +206,59 @@ def test_the_meetings_title_names_the_transcript(recording: Path, tmp_path: Path
     path = process(recording, Config(output_dir=tmp_path / "out"), fake)
     assert path.name == "2026-12-15 1400 Steering Committee.md"
     assert 'title: "Steering Committee"' in path.read_text(encoding="utf-8")
+
+
+def unsure(start: float, end: float, text: str, confidence: float) -> Segment:
+    return Segment(start, end, text, confidence)
+
+
+def test_a_passage_whisper_is_unsure_of_is_marked_not_guessed(
+    recording: Path, tmp_path: Path
+) -> None:
+    text = run(
+        recording,
+        tmp_path,
+        mic=[
+            seg(1, 2, "Das ist klar."),
+            unsure(2.5, 3, "Gschmöis bla", 0.2),
+            unsure(3, 4, "wörgl", 0.1),
+            seg(4.5, 5, "Und das auch."),
+        ],
+        system=[unsure(10, 12, "Hmm hm", 0.25), seg(12, 13, "Gut.")],
+    )
+    assert "**[00:00:01] Kim Muster:** Das ist klar. [unverständlich] Und das auch." in text
+    assert "**[00:00:10] Speaker 1:** [unverständlich] Gut." in text
+    assert "Gschmöis" not in text and "wörgl" not in text
+
+
+def test_unclear_below_zero_keeps_every_guess(recording: Path, tmp_path: Path) -> None:
+    fake = FakeTranscriber(
+        {
+            "mic.wav": TrackTranscript(segments=[unsure(1, 2, "Gschmöis", 0.1)], language="de"),
+            "system.wav": TrackTranscript(segments=[seg(3, 4, "Ja.")], language="de"),
+        }
+    )
+    config = Config(output_dir=tmp_path / "out", unclear_below=0)
+    assert "Gschmöis" in process(recording, config, fake).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("mic", "system", "warning"),
+    [
+        ([], [seg(1, 2, "Hallo.")], "mic track silent"),
+        ([seg(1, 2, "Hallo.")], [seg(0, 1, "[BLANK_AUDIO]")], "system track silent"),
+    ],
+)
+def test_a_track_silent_all_through_is_flagged_and_the_transcript_still_written(
+    recording: Path, tmp_path: Path, mic: list, system: list, warning: str
+) -> None:
+    text = run(recording, tmp_path, mic=mic, system=system)
+    assert f"warnings: [{warning}" in text
+    assert "Hallo." in text
+
+
+def test_with_speech_on_both_tracks_there_is_no_silence_warning(
+    recording: Path, tmp_path: Path
+) -> None:
+    text = run(recording, tmp_path, mic=[seg(1, 2, "Hallo.")], system=[seg(3, 4, "Ja.")])
+    assert "silent" not in text

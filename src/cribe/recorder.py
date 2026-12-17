@@ -12,7 +12,8 @@ from cribe.config import Config
 from cribe.recordings import SESSION_FILE
 
 # Exit codes of cribe-capture that mean a permission is missing.
-_PERMISSIONS = {3: "system audio", 4: "microphone"}
+# The names are those of the System Settings pages (`setup_check.PRIVACY_PANES`).
+_PERMISSIONS = {3: "screen", 4: "microphone"}
 _STOP_TIMEOUT = 10.0  # seconds the helper gets to close its files
 
 

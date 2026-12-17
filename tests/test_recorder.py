@@ -61,7 +61,7 @@ def test_a_permission_question_is_passed_on_while_waiting(config: Config, monkey
 
 @pytest.mark.parametrize(
     ("mode", "permission"),
-    [("no-microphone", "microphone"), ("no-system-audio", "system audio")],
+    [("no-microphone", "microphone"), ("no-system-audio", "screen")],
 )
 def test_missing_permission_fails_the_start(
     config: Config, monkeypatch: pytest.MonkeyPatch, mode: str, permission: str

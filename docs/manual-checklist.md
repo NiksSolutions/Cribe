@@ -82,3 +82,10 @@ After `make app`.
 - [ ] Start from the window: same, with the title field in the question.
 - [ ] While recording, the window offers "Add a meeting title …"; a title set there names the transcript.
 - [ ] On a meeting, "Add title …" / "Rename meeting …" renames the file; the list shows the title, and unnamed speakers can still be named with their clips.
+
+## Permissions and devices
+
+- [ ] Revoke the microphone permission and let a start fail: the menu bar's message has "Open System Settings", and it opens Privacy & Security > Microphone. The window shows the same button under the error. Same for screen and system audio recording.
+- [ ] During a recording, switch the output from the speakers to headphones and back, and the input too (connect and disconnect a headset): the recording goes on, and both tracks have sound before and after the switch.
+- [ ] Record a call with your microphone muted in the call app: the transcript says `warnings: [mic track silent]` only if Cribe's own microphone heard nothing (the call app's mute does not mute the Mac's microphone).
+

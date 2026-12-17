@@ -65,6 +65,8 @@ The audio of a recording is deleted once its transcript is written (set `keep_au
 
 Each paragraph of the transcript is one speaker, with the time it starts. A speaker who talks for long gets a new paragraph after a pause of 3 seconds or about 500 characters, each with its own time.
 
+A passage whisper is very unsure of is written as `[unverständlich]` instead of a guess (`unclear_below`, 0.3; 0 switches it off). This catches only what whisper itself doubts: it is often confidently wrong, so a wrong sentence can still look like a sure one. A track without any speech all through, most often a muted microphone, is noted in the frontmatter as `warnings: [mic track silent]` or `system track silent`; the transcript is written anyway.
+
 ### Naming speakers
 
 ```sh

@@ -87,6 +87,8 @@ class Session:
         self.last_transcript: Path | None = None
         # Both stay until the next start, for the window.
         self.last_error: str | None = None
+        # With last_error: the permission it is about ("microphone", "screen"), if any.
+        self.missing_permission: str | None = None
         self.notice: str | None = None  # why Cribe stopped a recording by itself
 
     # --- start
@@ -100,6 +102,7 @@ class Session:
             self._abort = None
             self._cancelled = False
             self._title = ""
+            self.missing_permission = None
         if not consent():
             self.state = State.IDLE
             return False
@@ -115,6 +118,7 @@ class Session:
                 self.progress = ""
                 self.state = State.IDLE
             else:
+                self.missing_permission = getattr(error, "missing_permission", None)
                 self._fail(str(error))
             return
         if self._cancelled:  # cancelled in the moment the capture came up

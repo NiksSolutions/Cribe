@@ -98,6 +98,7 @@ class ControlServer:
             self._reload()
         return {
             "error": session.last_error,
+            "missing_permission": session.missing_permission if session.last_error else None,
             "notice": session.notice,
             "settings_pending": self._reload_wanted,
             "state": state.value,

@@ -146,6 +146,7 @@
     <button id="leftover-delete" class="plain small" hidden>Delete it instead</button>
     <div id="record-notice" class="soft small" hidden></div>
     <div id="record-error" class="error small" role="alert" hidden></div>
+    <button id="permission" class="small" hidden>Open System Settings</button>
   </section>
   <nav>
     <button data-view="meetings" aria-current="true">Meetings</button>
@@ -208,6 +209,7 @@ function showStatus(status) {
   const failure = $("record-error");
   failure.hidden = !(status.app_running && status.error && status.state !== "recording");
   failure.textContent = status.error || "";
+  $("permission").hidden = failure.hidden || !status.missing_permission;
   const notice = $("record-notice");
   notice.hidden = !(status.app_running && status.notice && status.state !== "recording");
   notice.textContent = status.notice || "";
@@ -306,6 +308,7 @@ $("title").addEventListener("click", async () => {
     showStatus(lastStatus = await api.set_recording_title(title.value));
   }
 });
+$("permission").addEventListener("click", () => api.open_privacy_settings(lastStatus.missing_permission));
 $("leftover").addEventListener("click", async () => showStatus(lastStatus = await api.process_left_over()));
 $("leftover-delete").addEventListener("click", async () => {
   const sure = await ask(`Delete "${lastStatus.left_over[0]}"? It has no transcript: what was said is gone for good.`, "Delete");

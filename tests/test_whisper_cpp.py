@@ -68,3 +68,29 @@ def test_failing_cli_is_reported(tmp_path: Path) -> None:
     cli.chmod(0o755)
     with pytest.raises(TranscriberError, match="bad audio"):
         WhisperCpp(model_path=model, cli=str(cli)).transcribe(tmp_path / "mic.wav")
+
+
+def test_confidence_is_the_geometric_mean_of_the_text_tokens(tmp_path: Path) -> None:
+    model = tmp_path / "model.bin"
+    model.touch()
+    audio = tmp_path / "mic.wav"
+    audio.touch()
+    tokens = [
+        {"text": "[_BEG_]", "p": 0.01},  # whisper's markers do not count
+        {"text": " Guten", "p": 0.9},
+        {"text": " Tag", "p": 0.4},
+        {"text": "[_TT_150]", "p": 0.01},
+    ]
+    cli = fake_cli(
+        tmp_path,
+        {
+            "result": {"language": "de"},
+            "transcription": [
+                {"offsets": {"from": 0, "to": 3000}, "text": " Guten Tag", "tokens": tokens},
+                {"offsets": {"from": 3000, "to": 4000}, "text": " Ja."},
+            ],
+        },
+    )
+    first, second = WhisperCpp(model_path=model, cli=str(cli)).transcribe(audio).segments
+    assert first.confidence == pytest.approx(0.6)
+    assert second.confidence == 1.0

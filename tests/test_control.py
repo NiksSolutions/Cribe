@@ -10,6 +10,7 @@ import pytest
 
 from cribe.config import Config
 from cribe.control import ControlServer, send
+from cribe.recorder import CaptureError
 from cribe.recordings import LeftOver
 from cribe.session import Session
 from cribe.window_api import WindowApi
@@ -68,6 +69,7 @@ def test_status_start_stop_from_the_window(api: WindowApi, world: World) -> None
     assert api.status() == {
         "app_running": True,
         "error": None,
+        "missing_permission": None,
         "notice": None,
         "settings_pending": False,
         "state": "idle",
@@ -176,3 +178,22 @@ def test_a_recording_without_a_title_notes_none(api: WindowApi, world: World) ->
     api.stop_recording()
     world.session.wait()
     assert world.titles == []
+
+
+def test_a_missing_permission_is_named_so_the_window_can_open_its_settings(
+    api: WindowApi, world: World
+) -> None:
+    def refuse(on_waiting, on_abortable):
+        raise CaptureError("microphone permission is missing", "microphone")
+
+    world.session._start = refuse
+    api.start_recording()
+    world.session.wait()
+    status = api.status()
+    assert status["error"] == "microphone permission is missing"
+    assert status["missing_permission"] == "microphone"
+
+    world.session._start = lambda on_waiting, on_abortable: FakeRecording()
+    api.start_recording()
+    world.session.wait()
+    assert api.status()["missing_permission"] is None

@@ -1,6 +1,7 @@
 """Speech to text for one audio track."""
 
 import json
+import math
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ class Segment:
     start: float  # seconds from the start of the track
     end: float
     text: str
+    confidence: float = 1.0  # how sure the transcriber is of the text, 0 to 1
 
 
 @dataclass(frozen=True)
@@ -55,7 +57,7 @@ class WhisperCpp:
                 "-m", str(self.model_path),
                 "-f", str(audio),
                 "-l", self.language,
-                "-oj",
+                "-ojf",  # with the probability of each token
                 "-of", str(out),
                 "-np",
             ]  # fmt: skip
@@ -81,7 +83,25 @@ class WhisperCpp:
                 start=item["offsets"]["from"] / 1000,
                 end=item["offsets"]["to"] / 1000,
                 text=item["text"],
+                confidence=_confidence(item.get("tokens", [])),
             )
             for item in data["transcription"]
         ]
         return TrackTranscript(segments=segments, language=data["result"]["language"])
+
+
+def _confidence(tokens: list[dict[str, object]]) -> float:
+    """The geometric mean of the probabilities of a segment's text tokens.
+
+    Whisper's own markers (`[_BEG_]`, `[_TT_161]`) do not count. As a log
+    probability this is whisper's "avg_logprob": below about 0.37 (-1) whisper
+    itself counts a decoding as failed.
+    """
+    probabilities = [
+        float(str(token.get("p", 1.0)))
+        for token in tokens
+        if not str(token.get("text", "")).startswith("[_")
+    ]
+    if not probabilities:
+        return 1.0
+    return math.exp(sum(math.log(max(p, 1e-6)) for p in probabilities) / len(probabilities))

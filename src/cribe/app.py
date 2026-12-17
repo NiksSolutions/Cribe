@@ -14,6 +14,7 @@ from cribe.pipeline import process
 from cribe.recorder import start_recording
 from cribe.recordings import LeftOver, note_title, recent_level, unfinished_recordings
 from cribe.session import Limits, Session, State
+from cribe.setup_check import PRIVACY_PANES
 from cribe.speakers import make_speaker_model
 from cribe.transcriber import WhisperCpp
 from cribe.voices import open_library
@@ -239,7 +240,13 @@ class CribeApp(rumps.App):  # type: ignore[misc]
         if finished:
             _notify(f"Transcript written: {finished.name}")
         error = session.take_error()
-        if error:
+        if error and session.missing_permission:
+            answer = rumps.alert(
+                title="Cribe", message=error, ok="Open System Settings", cancel="OK"
+            )
+            if answer == 1:
+                subprocess.run(["open", PRIVACY_PANES[session.missing_permission]], check=False)
+        elif error:
             rumps.alert(title="Cribe", message=error, ok="OK")
 
 

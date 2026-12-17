@@ -68,6 +68,9 @@ class Config:
     # headset's: using that one makes the headphones sound muffled), "default"
     # (the system's, whatever it is), or the name of a microphone.
     microphone: str = "auto"
+    # A passage the transcriber is less sure of than this (0 to 1) is written as
+    # "[unverständlich]" instead of a guess; 0: never.
+    unclear_below: float = 0.3
     # Spoken language as a whisper code ("de", "en"), or "auto" to detect it.
     language: str = "auto"
     # Name or path of the whisper.cpp command line tool.
@@ -94,6 +97,10 @@ SETTING_HELP = {
     "user_name": "Your name in the transcript: everything on the microphone track.",
     "microphone": "The microphone that records you.",
     "language": 'Spoken language as a code ("de", "en"), or "auto" to detect it.',
+    "unclear_below": (
+        'Write a passage as "[unverständlich]" when whisper is less sure than this (0 to 1). '
+        "0: never."
+    ),
     "keep_audio": "Keep the audio after its transcript was written. It is deleted otherwise.",
     "silence_stop_minutes": "Stop a recording after this many minutes of silence. 0: never.",
     "max_recording_hours": "Stop a recording after this many hours in any case. 0: never.",
