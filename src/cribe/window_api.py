@@ -2,13 +2,14 @@
 
 import base64
 import subprocess
+from collections.abc import Callable
 from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
 from cribe.config import SETTING_HELP, Config, ConfigError, load_config, save_config
 from cribe.control import CONTROL_SOCKET, send
-from cribe.recordings import discard, unfinished_recordings
+from cribe.recordings import discard, kept_recording, note_transcript, unfinished_recordings
 from cribe.setup_check import Setup
 from cribe.transcript import Transcript, file_name, free_path, parse, with_title
 from cribe.voices import (
@@ -27,6 +28,27 @@ PAGE = Path(__file__).with_name("window.html")  # what the window shows
 _SAMPLE_CHARACTERS = 200
 
 
+# Languages offered in Settings; any other whisper code can still be typed into the file.
+_LANGUAGES = {
+    "auto": "Detect it (German, Swiss German, English, ...)",
+    "de": "German, also Swiss German (written as Standard German)",
+    "en": "English",
+    "fr": "French",
+    "it": "Italian",
+}
+
+
+def _move_to_trash(path: Path) -> None:
+    """Into the Finder's Trash, where it can be put back."""
+    from Foundation import NSURL, NSFileManager  # type: ignore[import-not-found,unused-ignore]
+
+    moved, _, error = NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(
+        NSURL.fileURLWithPath_(str(path)), None, None
+    )
+    if not moved:
+        raise OSError(f"could not move {path.name} to the Trash: {error}")
+
+
 def _plain(value: object) -> object:
     return value if isinstance(value, bool | float) else str(value)
 
@@ -38,11 +60,16 @@ class WindowApi:
         config_path: Path,
         control_socket: Path = CONTROL_SOCKET,
         setup: Setup | None = None,
+        trash: Callable[[Path], None] = _move_to_trash,
+        choose: Callable[[str, str], str | None] = lambda kind, current: None,
     ) -> None:
+        """`choose(kind, current)` shows a "folder" or "file" dialog; None if cancelled."""
         self._config = config
         self._config_path = config_path
         self._control_socket = control_socket
         self._setup = setup or Setup(config)
+        self._trash = trash
+        self._choose = choose
         expire_clips(config)
 
     # --- meetings
@@ -122,6 +149,7 @@ class WindowApi:
                 for t in transcript.turns
             ],
             "unnamed_speakers": unnamed,
+            "has_audio": kept_recording(self._config, path) is not None,
         }
 
     def set_title(self, name: str, title: str) -> dict[str, Any]:
@@ -136,9 +164,26 @@ class WindowApi:
             target = free_path(target)
         path.write_text(text, encoding="utf-8")
         if target != path:
+            audio = kept_recording(self._config, path)
             path.rename(target)
             move_pending(self._config, path, target)
+            if audio:
+                note_transcript(audio, target)
         return self.meeting(target.name)
+
+    def delete_meeting(self, name: str) -> list[dict[str, Any]]:
+        """Move the transcript, and its audio if kept, to the Trash. Returns the meetings."""
+        path = self._file(name)
+        audio = kept_recording(self._config, path)
+        self._trash(path)
+        if audio:
+            self._trash(audio)
+        dismiss_pending(self._config, path)
+        return self.meetings()
+
+    def process_again(self, name: str) -> dict[str, Any]:
+        """Write a new transcript from the kept audio; the old one stays."""
+        return self._control("process", transcript=self._file(name).name)
 
     def open_in_editor(self, name: str) -> None:
         subprocess.run(["open", str(self._file(name))], check=False)
@@ -206,6 +251,15 @@ class WindowApi:
             }
             if name == "microphone":
                 row |= {"kind": "choice", "options": self._microphone_options(str(value))}
+            elif name == "language":
+                options = [{"value": code, "label": label} for code, label in _LANGUAGES.items()]
+                if value not in _LANGUAGES:
+                    options.append({"value": str(value), "label": str(value)})
+                row |= {"kind": "choice", "options": options}
+            elif isinstance(default, Path):
+                row["kind"] = "folder" if name.endswith("_dir") else "file"
+            elif kind == "number" and "(0 to 1)" in SETTING_HELP[name]:
+                row["max"] = 1
             rows.append(row)
         assert {row["name"] for row in rows} == {item.name for item in fields(Config)}
         return rows
@@ -221,6 +275,10 @@ class WindowApi:
         if current not in {option["value"] for option in options}:
             options.append({"value": current, "label": f"{current} (not connected)"})
         return options
+
+    def choose_path(self, kind: str, current: str) -> str:
+        """Let the user pick a folder or file; "" if they cancelled."""
+        return self._choose(kind, current) or ""
 
     def save_settings(self, values: dict[str, Any]) -> dict[str, Any]:
         """Write the config file and tell the menu bar app: {"ok": True, ...} or {"error": ...}.
@@ -274,8 +332,8 @@ class WindowApi:
 
     # --- recording, through the menu bar app
 
-    def _control(self, command: str, title: str = "") -> dict[str, Any]:
-        reply = send(self._control_socket, command, title)
+    def _control(self, command: str, **fields: str) -> dict[str, Any]:
+        reply = send(self._control_socket, command, fields)
         return {"app_running": True, **reply} if reply else {"app_running": False}
 
     def status(self) -> dict[str, Any]:

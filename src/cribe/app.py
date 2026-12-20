@@ -12,7 +12,13 @@ from cribe.config import ConfigError, load_config
 from cribe.control import CONTROL_SOCKET, ControlServer
 from cribe.pipeline import process
 from cribe.recorder import start_recording
-from cribe.recordings import LeftOver, note_title, recent_level, unfinished_recordings
+from cribe.recordings import (
+    LeftOver,
+    kept_recording,
+    note_title,
+    recent_level,
+    unfinished_recordings,
+)
 from cribe.session import Limits, Session, State
 from cribe.setup_check import PRIVACY_PANES
 from cribe.speakers import make_speaker_model
@@ -125,6 +131,11 @@ class CribeApp(rumps.App):  # type: ignore[misc]
             session,
             lambda: unfinished_recordings(settings.config),
             reload=settings.reload,
+            kept_recording=lambda name: (
+                kept_recording(settings.config, settings.config.output_dir / name)
+                if name and Path(name).name == name
+                else None
+            ),
         )
         self.control.start()
         self.left_over: list[LeftOver] = []

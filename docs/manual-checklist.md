@@ -89,3 +89,9 @@ After `make app`.
 - [ ] During a recording, switch the output from the speakers to headphones and back, and the input too (connect and disconnect a headset): the recording goes on, and both tracks have sound before and after the switch.
 - [ ] Record a call with your microphone muted in the call app: the transcript says `warnings: [mic track silent]` only if Cribe's own microphone heard nothing (the call app's mute does not mute the Mac's microphone).
 
+## Window extras
+
+- [ ] Settings: "Choose …" next to a folder opens the macOS folder dialog in that folder; picking one fills the field, Cancel changes nothing. Same for a model file.
+- [ ] A meeting: "Delete …" asks, then the transcript is in the Finder's Trash and gone from the list. Put back from the Trash, it appears again.
+- [ ] With `keep_audio` on, record a short meeting: it offers "Process again", which writes a second transcript next to the first.
+

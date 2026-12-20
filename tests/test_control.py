@@ -197,3 +197,23 @@ def test_a_missing_permission_is_named_so_the_window_can_open_its_settings(
     api.start_recording()
     world.session.wait()
     assert api.status()["missing_permission"] is None
+
+
+def test_a_meeting_with_kept_audio_can_be_processed_again(world: World) -> None:
+    root = Path(tempfile.mkdtemp(prefix="cribe", dir="/tmp"))
+    audio = {"2026-12-15 1400.md": Path("/recordings/kept")}
+    server = ControlServer(
+        root / "c.sock", world.session, lambda: [], kept_recording=lambda name: audio.get(name)
+    )
+    server.start()
+    api = WindowApi(Config(), root / "config.toml", control_socket=root / "c.sock")
+    (root / "out").mkdir()
+    api._config = Config(output_dir=root / "out")
+    (root / "out" / "2026-12-15 1400.md").write_text("x")
+    (root / "out" / "2026-12-14 1400.md").write_text("x")
+    api.process_again("2026-12-15 1400.md")
+    world.session.wait()
+    assert world.processed == [Path("/recordings/kept")]
+    assert "no audio is kept" in api.process_again("2026-12-14 1400.md")["error"]
+    server.close()
+    shutil.rmtree(root)

@@ -19,6 +19,7 @@ const SETUP = %(setup)s, SETTINGS = %(settings)s;
 const STATE = new URLSearchParams(location.search).get("state") || "idle";
 const MEETINGS = [
   {file: "a.md", date: "15.12.2026", start: "14:00", duration_min: 52, warnings: [], unnamed: 2,
+   title: "Steering Committee", has_audio: true,
    speakers: ["Kim Muster", "Anna Meier", "Speaker 1", "Speaker 2"]},
   {file: "b.md", date: "14.12.2026", start: "09:30", duration_min: 28, warnings: [], unnamed: 0,
    speakers: ["Kim Muster", "Anna Meier"]},
@@ -36,7 +37,7 @@ const status = () => ({app_running: STATE !== "off", state: STATE, seconds: 754,
   progress: STATE === "processing" ? "Transcribing the other participants (2 of 3)" : "",
   left_over: [], last_transcript: null, settings_pending: false});
 const meeting = (file) => { const m = MEETINGS.find((x) => x.file === file); return {...m, me: "Kim Muster",
-  turns: TURNS.filter((t) => m.speakers.includes(t.speaker)),
+  title: m.title || "", has_audio: !!m.has_audio, turns: TURNS.filter((t) => m.speakers.includes(t.speaker)),
   unnamed_speakers: m.unnamed ? [
     {label: "Speaker 1", sample: TURNS[2].text, candidate: "", has_clip: true},
     {label: "Speaker 2", sample: TURNS[4].text, candidate: "Ben Roth", has_clip: true}] : []}; };

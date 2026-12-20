@@ -17,7 +17,13 @@ ANNA, BEN = [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]
 
 @pytest.fixture
 def config(tmp_path: Path) -> Config:
-    return Config(output_dir=tmp_path / "out", voices_dir=tmp_path / "voices", user_name="Kim")
+    return Config(
+        output_dir=tmp_path / "out",
+        voices_dir=tmp_path / "voices",
+        recordings_dir=tmp_path / "recordings",
+        keep_audio=True,  # only for recordings in recordings_dir; see kept()
+        user_name="Kim",
+    )
 
 
 @pytest.fixture
@@ -165,7 +171,7 @@ def test_settings_show_every_setting_with_help(api: WindowApi) -> None:
         "default": "Me",
         "help": "Your name in the transcript: everything on the microphone track.",
     }
-    assert rows["keep_audio"]["kind"] == "bool" and rows["keep_audio"]["value"] is False
+    assert rows["keep_audio"]["kind"] == "bool" and rows["keep_audio"]["value"] is True
     assert rows["match_threshold"]["kind"] == "number"
 
 
@@ -356,3 +362,70 @@ def test_a_title_never_overwrites_another_transcript(
     second = meeting(tmp_path, config)
     assert api.set_title(second.name, "Sync")["file"] == "2026-12-15 1400 Sync (2).md"
     assert (config.output_dir / first).exists()
+
+
+def kept(config: Config, tmp_path: Path) -> Path:
+    """A meeting whose audio was kept: returns the transcript."""
+    folder = config.recordings_dir / "2026-12-15 140000"
+    folder.mkdir(parents=True)
+    write_wav(folder / "mic.wav", 2, rate=1000)
+    write_wav(folder / "system.wav", 2, rate=1000)
+    (folder / "session.json").write_text('{"start": "2026-12-15T14:00:00"}')
+    transcriber = FakeTranscriber(
+        {
+            "mic.wav": TrackTranscript([seg(0, 1, "Hallo.")], "de"),
+            "system.wav": TrackTranscript([seg(1, 2, "Ja.")], "de"),
+        }
+    )
+    return process(folder, config, transcriber)
+
+
+def test_deleting_a_meeting_moves_it_and_its_kept_audio_to_the_trash(
+    config: Config, tmp_path: Path
+) -> None:
+    trashed: list[Path] = []
+
+    def trash(path: Path) -> None:
+        trashed.append(path)
+        path.rename(tmp_path / path.name)
+
+    api = WindowApi(config, tmp_path / "c.toml", control_socket=tmp_path / "no.sock", trash=trash)
+    path = kept(config, tmp_path)
+    other = meeting(tmp_path, config, day=14)
+    assert api.meeting(path.name)["has_audio"] is True
+    assert api.meeting(other.name)["has_audio"] is False
+
+    left = api.delete_meeting(path.name)
+    assert trashed == [path, config.recordings_dir / "2026-12-15 140000"]
+    assert [m["file"] for m in left] == [other.name]
+
+    api.delete_meeting(other.name)
+    assert api.meetings() == [] and not list((config.voices_dir / "pending").iterdir())
+
+
+def test_renaming_a_meeting_keeps_its_audio_found(
+    api: WindowApi, config: Config, tmp_path: Path
+) -> None:
+    path = kept(config, tmp_path)
+    renamed = api.set_title(path.name, "Sync")
+    assert renamed["has_audio"] is True
+
+
+def test_paths_get_a_chooser_language_a_list_and_thresholds_a_maximum(
+    config: Config, tmp_path: Path
+) -> None:
+    asked: list[tuple[str, str]] = []
+
+    def choose(kind: str, current: str) -> str | None:
+        asked.append((kind, current))
+        return "/Users/kim/Obsidian/Meetings" if kind == "folder" else None
+
+    api = WindowApi(config, tmp_path / "c.toml", control_socket=tmp_path / "no.sock", choose=choose)
+    rows = {row["name"]: row for row in api.settings()}
+    assert rows["output_dir"]["kind"] == "folder" and rows["model_path"]["kind"] == "file"
+    assert rows["language"]["kind"] == "choice"
+    assert "de" in [option["value"] for option in rows["language"]["options"]]
+    assert rows["match_threshold"]["max"] == 1 and "max" not in rows["silence_stop_minutes"]
+    assert api.choose_path("folder", "/x") == "/Users/kim/Obsidian/Meetings"
+    assert api.choose_path("file", "/y") == ""
+    assert asked == [("folder", "/x"), ("file", "/y")]

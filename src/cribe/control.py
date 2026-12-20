@@ -1,7 +1,7 @@
 """Lets the window control the recording that the menu bar app owns.
 
 A Unix socket in Cribe's support folder, open to the user only. One JSON object
-per line in, one out. Commands: status, start, stop, retry, reload.
+per line in, one out. Commands: status, start, title, stop, retry, process, reload.
 """
 
 import json
@@ -26,11 +26,13 @@ class ControlServer:
         session: Session,
         left_over: Callable[[], list[LeftOver]],
         reload: Callable[[], None] = lambda: None,
+        kept_recording: Callable[[str], Path | None] = lambda transcript: None,
     ):
         self._path = path
         self._session = session
         self._left_over = left_over
         self._reload = reload
+        self._kept_recording = kept_recording
         self._reload_wanted = False
         self._socket: socket.socket | None = None
 
@@ -59,7 +61,11 @@ class ControlServer:
             with connection:
                 try:
                     request = json.loads(connection.makefile("r", encoding="utf-8").readline())
-                    reply = self.handle(request.get("command", ""), str(request.get("title", "")))
+                    reply = self.handle(
+                        request.get("command", ""),
+                        str(request.get("title", "")),
+                        str(request.get("transcript", "")),
+                    )
                 except (ValueError, OSError):
                     reply = {"error": "bad request"}
                 try:
@@ -67,7 +73,7 @@ class ControlServer:
                 except OSError:
                     pass
 
-    def handle(self, command: str, title: str = "") -> dict[str, Any]:
+    def handle(self, command: str, title: str = "", transcript: str = "") -> dict[str, Any]:
         session = self._session
         if command == "start":
             # The window asked the consent question before it sent this.
@@ -81,6 +87,12 @@ class ControlServer:
             left = self._left_over()
             if left:
                 session.process_existing(left[0].folder)
+        elif command == "process":
+            # Again, from the audio that was kept: the transcript file name says which.
+            folder = self._kept_recording(transcript)
+            if folder is None:
+                return {**self.status(), "error": f"no audio is kept for '{transcript}'"}
+            session.process_existing(folder)
         elif command == "reload":
             self._reload_wanted = True
         elif command != "status":
@@ -111,13 +123,15 @@ class ControlServer:
         }
 
 
-def send(path: Path, command: str, title: str = "", timeout: float = 2.0) -> dict[str, Any] | None:
+def send(
+    path: Path, command: str, fields: dict[str, str] | None = None, timeout: float = 2.0
+) -> dict[str, Any] | None:
     """Ask the menu bar app; None when it is not running."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.settimeout(timeout)
             client.connect(str(path))
-            client.sendall((json.dumps({"command": command, "title": title}) + "\n").encode())
+            client.sendall((json.dumps({"command": command, **(fields or {})}) + "\n").encode())
             reply: dict[str, Any] = json.loads(client.makefile("r", encoding="utf-8").readline())
             return reply
     except (OSError, ValueError):

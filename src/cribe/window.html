@@ -84,8 +84,8 @@
   main { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 22px 28px; }
   main > * { max-width: 860px; }
   .empty { max-width: 420px; margin: 18vh auto 0; text-align: center; color: var(--soft); }
-  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-  .actions { display: flex; gap: 8px; flex: none; }
+  .head { display: grid; gap: 10px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .warning { margin-top: 12px; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); }
   .card { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
   .speaker { display: grid; grid-template-columns: 30px 1fr 200px auto; gap: 10px; align-items: center; padding: 6px 0; }
@@ -123,6 +123,8 @@
   #dialog-body { display: grid; gap: 8px; margin: -6px 0 16px; }
   #dialog-body:empty { display: none; }
   #dialog-body select, #dialog-body input { width: 100%; }
+  .pathfield { display: flex; gap: 6px; }
+  .pathfield input { flex: 1; min-width: 0; }
   select { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--bg); border-radius: 7px; padding: 5px 9px; }
   .ok { color: var(--soft); }
 
@@ -369,7 +371,9 @@ function showMeeting(meeting) {
         el("button", { onclick: () => changeTitle(meeting) }, meeting.title ? "Rename meeting …" : "Add title …"),
         meeting.speakers.length ? el("button", { onclick: () => renameSpeaker(meeting) }, "Rename speaker …") : null,
         el("button", { onclick: () => api.open_in_editor(meeting.file) }, "Open in editor"),
-        el("button", { onclick: () => api.show_in_finder(meeting.file) }, "Show in Finder"))),
+        el("button", { onclick: () => api.show_in_finder(meeting.file) }, "Show in Finder"),
+        meeting.has_audio ? el("button", { title: "Write a new transcript from the kept audio; this one stays", onclick: () => processAgain(meeting) }, "Process again") : null,
+        el("button", { class: "plain", onclick: () => deleteMeeting(meeting) }, "Delete …"))),
   ];
   for (const warning of meeting.warnings) parts.push(el("div", { class: "warning" }, `Note: ${warning}`));
 
@@ -411,6 +415,23 @@ function showMeeting(meeting) {
   if (!meeting.turns.length) parts.push(el("p", { class: "soft" }, "Nothing was said in this recording."));
   $("main").replaceChildren(...parts);
   $("main").scrollTop = 0;
+}
+
+async function deleteMeeting(meeting) {
+  const what = meeting.has_audio ? "The transcript and its kept audio go" : "The transcript goes";
+  if (!await ask(`Delete "${meeting.title || meeting.file}"? ${what} to the Trash.`, "Delete")) return;
+  try {
+    await api.delete_meeting(meeting.file);
+  } catch (error) {
+    await ask(String(error.message || error), "OK");
+  }
+  selected = null;
+  showList();
+}
+
+async function processAgain(meeting) {
+  if (!await ask("Write a new transcript from the kept audio? This one stays as it is.", "Process")) return;
+  showStatus(lastStatus = await api.process_again(meeting.file));
 }
 
 async function changeTitle(meeting) {
@@ -468,8 +489,16 @@ async function showSettings() {
       input = el("select", {}, ...setting.options.map((option) => el("option", { value: option.value }, option.label)));
       input.value = setting.value;
     }
-    else if (setting.kind === "number") input = el("input", { type: "number", step: "0.05", min: "0", max: "1", value: setting.value });
+    else if (setting.kind === "number") input = el("input", { type: "number", step: setting.max ? "0.05" : "any", min: "0", ...(setting.max ? { max: setting.max } : {}), value: setting.value });
     else input = el("input", { type: "text", value: setting.value, spellcheck: false });
+    let field = input;
+    if (setting.kind === "folder" || setting.kind === "file") {
+      const choose = el("button", { onclick: async () => {
+        const chosen = await api.choose_path(setting.kind, input.value);
+        if (chosen) { input.value = chosen; mark(); }
+      } }, "Choose …");
+      field = el("div", { class: "pathfield" }, input, choose);
+    }
     input.id = `setting-${setting.name}`;
     inputs[setting.name] = input;
     const reset = el("button", { class: "plain small", onclick: () => {
@@ -484,7 +513,7 @@ async function showSettings() {
     const shown = setting.kind === "bool" ? (setting.default ? "on" : "off") : setting.default;
     return el("div", { class: "setting" },
       el("label", { htmlFor: input.id }, el("div", {}, setting.help), el("code", { class: "soft" }, setting.name)),
-      el("div", {}, input, el("div", { class: "default soft small" }, el("span", {}, `Default: ${shown}`), reset)));
+      el("div", {}, field, el("div", { class: "default soft small" }, el("span", {}, `Default: ${shown}`), reset)));
   });
   const save = async () => {
     const values = {};

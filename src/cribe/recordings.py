@@ -57,6 +57,25 @@ def note_title(folder: Path, title: str) -> None:
     _update_session(folder, title=title or None)
 
 
+def kept_recording(config: Config, transcript: Path) -> Path | None:
+    """The recording folder whose audio was kept after it gave this transcript."""
+    if not config.recordings_dir.is_dir():
+        return None
+    for folder in sorted(config.recordings_dir.iterdir()):
+        if (
+            (folder / MIC_TRACK).exists()
+            and (folder / SYSTEM_TRACK).exists()
+            and read_session(folder).get("transcript") == str(transcript)
+        ):
+            return folder
+    return None
+
+
+def note_transcript(folder: Path, transcript: Path) -> None:
+    """The transcript of kept audio was renamed: remember the new name."""
+    _update_session(folder, transcript=str(transcript))
+
+
 def unfinished_recordings(config: Config) -> list[LeftOver]:
     """Recordings with audio but no transcript yet, oldest first."""
     if not config.recordings_dir.exists():
