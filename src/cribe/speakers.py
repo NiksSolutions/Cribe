@@ -1,5 +1,6 @@
 """Who speaks when on one audio track, and a voice fingerprint per speaker."""
 
+import os
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,6 +9,9 @@ from typing import Any, Protocol
 from cribe.config import Config
 
 _RATE = 16_000
+# Speaker separation runs on the CPU. One thread (sherpa-onnx's default) took
+# 147 s for 12 minutes of speech on an M-series Mac, 8 threads 40 s.
+_THREADS = min(8, os.cpu_count() or 1)
 # Audio per speaker that goes into the fingerprint; more adds time, not accuracy.
 _FINGERPRINT_SECONDS = 60.0
 
@@ -51,12 +55,15 @@ class SherpaSpeakers:
         if len(samples) < _RATE // 2:
             return Diarization([], {})
 
-        embedding = sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(self.embedding_model))
+        embedding = sherpa_onnx.SpeakerEmbeddingExtractorConfig(
+            model=str(self.embedding_model), num_threads=_THREADS
+        )
         config = sherpa_onnx.OfflineSpeakerDiarizationConfig(
             segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
                 pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(
                     model=str(self.segmentation_model)
                 ),
+                num_threads=_THREADS,
             ),
             embedding=embedding,
             clustering=sherpa_onnx.FastClusteringConfig(num_clusters=-1, threshold=self.threshold),

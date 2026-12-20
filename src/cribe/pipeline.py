@@ -5,6 +5,7 @@ import json
 import re
 import wave
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -102,6 +103,23 @@ def transcribe_recording(
             raise RecordingError(f"{recording}: missing {track.name}")
         repair_wav(track)
 
+    # Whisper runs on the graphics chip, speaker separation on the CPU: side by side,
+    # a meeting is done in about the time of the slower one, not of both.
+    with ThreadPoolExecutor(max_workers=1) as background:
+        diarize = background.submit(speakers.diarize, system).result if speakers else None
+        return _transcribe(recording, config, transcriber, diarize, voices, on_progress)
+
+
+def _transcribe(
+    recording: Path,
+    config: Config,
+    transcriber: Transcriber,
+    diarize: Callable[[], Diarization] | None,
+    voices: VoiceLibrary | None,
+    on_progress: Callable[[str], None],
+) -> PipelineResult:
+    """`diarize` waits for the speaker separation started alongside; None: no model."""
+    mic, system = recording / MIC_TRACK, recording / SYSTEM_TRACK
     on_progress("Transcribing your track (1 of 3)")
     mic_result = transcriber.transcribe(mic)
     on_progress("Transcribing the other participants (2 of 3)")
@@ -119,13 +137,13 @@ def transcribe_recording(
     uncertain: dict[str, str] = {}
     clip_spans: dict[str, tuple[float, float]] = {}
     labelled = [(s, config.user_name) for s in mic_segments]
-    if speakers is None or not system_segments:
+    if diarize is None or not system_segments:
         labelled += [(s, "Speaker 1") for s in system_segments]
         if system_segments:
             warnings.append("speakers not separated")
     else:
         on_progress("Telling the speakers apart (3 of 3)")
-        diarization = speakers.diarize(system)
+        diarization = diarize()
         order = list(
             dict.fromkeys(
                 _speaker_of(segment, diarization)
