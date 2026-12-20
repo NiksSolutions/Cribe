@@ -16,11 +16,15 @@ _MODELS = _SUPPORT / "models"
 # An app started from the Finder does not get the shell's PATH, so Homebrew's
 # folders are searched as well.
 _PROGRAM_FOLDERS = ("/opt/homebrew/bin", "/usr/local/bin")
+# Last: the programs that come with Cribe (`make whisper`), for Macs without Homebrew's.
+_BUNDLED = Path(__file__).parent / "bin"
 
 
 def find_program(name: str) -> str | None:
     """The full path of a command line tool, or None if it is not installed."""
-    folders = os.pathsep.join([os.environ.get("PATH", os.defpath), *_PROGRAM_FOLDERS])
+    folders = os.pathsep.join(
+        [os.environ.get("PATH", os.defpath), *_PROGRAM_FOLDERS, str(_BUNDLED)]
+    )
     return shutil.which(name, path=folders)
 
 

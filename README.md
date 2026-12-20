@@ -6,7 +6,7 @@ Design: `backlog/prds/cribe-v1.md`. Work in progress: `backlog/issues/`.
 
 ## Setup
 
-Needs Python 3.13, the Swift compiler (`xcode-select --install`) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`brew install whisper-cpp`).
+Needs Python 3.13, the Swift compiler (`xcode-select --install`) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp): either `brew install whisper-cpp`, or `make whisper` (needs `cmake`), which builds it into Cribe. A whisper.cpp from Homebrew is used first when there is one: on an M4 Pro it was a fifth faster than Cribe's own (28 s against 35 s for 12 minutes), with the same accuracy.
 
 ```sh
 make setup     # virtual environment in .venv, with the exact versions in constraints.txt
@@ -15,7 +15,7 @@ make app       # build Cribe.app and put it in /Applications
 
 Then open **Cribe** like any other app: Spotlight, Launchpad, or the Applications folder. Its window opens on the Setup page, which downloads the models and asks for the two permissions. Cribe lives in the menu bar; opening it again brings the window back. To start it at login, add it under System Settings > General > Login Items.
 
-The app from `make app` runs the code in this folder, so the folder has to stay where it is, and changes to the code apply at the next start. `make app-standalone` builds `dist/Cribe.app` with Python and all libraries inside (about 150 MB), for copying to another Mac. That Mac still needs whisper.cpp from Homebrew, and because the app is not signed by a registered developer, its first start needs a right click > Open (or System Settings > Privacy & Security > Open Anyway).
+The app from `make app` runs the code in this folder, so the folder has to stay where it is, and changes to the code apply at the next start. `make app-standalone` builds `dist/Cribe.app` with Python and all libraries inside (about 150 MB), for copying to another Mac. whisper.cpp is inside, so that Mac needs nothing from Homebrew. Because the app is not signed by a registered developer, its first start needs a right click > Open (or System Settings > Privacy & Security > Open Anyway).
 
 For development:
 

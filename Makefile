@@ -1,4 +1,4 @@
-.PHONY: app app-standalone lock setup check test capture models
+.PHONY: app app-standalone lock setup check test capture whisper models
 
 # Installs the exact versions in constraints.txt, the ones the checks last passed with.
 setup:
@@ -25,7 +25,7 @@ app: capture
 	@echo "Installed $(APP_DIR)/Cribe.app"
 
 # A Cribe.app that carries Python and every library, for copying to another Mac.
-app-standalone: capture
+app-standalone: capture whisper
 	rm -rf build dist
 	cd packaging && ../.venv/bin/python setup.py -q py2app --dist-dir ../dist --bdist-base ../build
 	@echo "Built dist/Cribe.app"
@@ -33,6 +33,10 @@ app-standalone: capture
 # The native helper that records microphone and system audio.
 capture:
 	./capture/build.sh
+
+# whisper.cpp built into the app (needs cmake), for Macs without Homebrew's.
+whisper:
+	./whisper/build.sh
 
 # Voice activity and speaker models (about 35 MB), into Cribe's default model folder.
 MODELS = $(HOME)/Library/Application Support/Cribe/models
