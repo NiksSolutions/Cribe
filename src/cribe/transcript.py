@@ -24,6 +24,7 @@ class Transcript:
     turns: list[Turn]
     warnings: list[str] = field(default_factory=list)
     title: str = ""
+    invited: list[str] = field(default_factory=list)  # from the calendar, if known
 
     @property
     def speakers(self) -> list[str]:
@@ -102,6 +103,8 @@ def render(transcript: Transcript) -> str:
         "speakers:",
         # A JSON string is a valid YAML double-quoted string.
         *(f"  - {json.dumps(name, ensure_ascii=False)}" for name in transcript.speakers),
+        *(["invited:"] if transcript.invited else []),
+        *(f"  - {json.dumps(name, ensure_ascii=False)}" for name in transcript.invited),
         _title_line(transcript.title),
         *([f"warnings: [{', '.join(transcript.warnings)}]"] if transcript.warnings else []),
         "---",
@@ -118,10 +121,16 @@ def parse(text: str) -> Transcript:
     """Read a transcript file, as Cribe wrote it or as a person corrected it."""
     _, front, body = text.split("---\n", 2)
     fields: dict[str, str] = {}
+    items: dict[str, list[str]] = {}  # "  - item" lines, by the key above them
+    key = ""
     for line in front.splitlines():
+        if line.startswith("  - ") and key:
+            items.setdefault(key, []).append(_unquote(line[4:].strip()))
+            continue
         key, colon, value = line.partition(":")
         if colon and not line.startswith(" "):
-            fields[key.strip()] = value.strip()
+            key = key.strip()
+            fields[key] = value.strip()
 
     def time(key: str) -> datetime:
         return datetime.fromisoformat(f"{fields['date']}T{_unquote(fields[key])}")
@@ -150,4 +159,5 @@ def parse(text: str) -> Transcript:
         turns,
         listed("warnings"),
         _unquote(fields.get("title", "")),
+        items.get("invited", []),
     )

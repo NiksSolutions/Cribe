@@ -79,6 +79,12 @@ class Config:
     recordings_dir: Path = field(default_factory=lambda: _SUPPORT / "recordings")
     # Keep the audio after its transcript was written (it is deleted otherwise).
     keep_audio: bool = False
+    # Ask whether to record when Teams, Zoom & co. start using the microphone.
+    ask_on_calls: bool = True
+    # Starts and stops a recording from anywhere, like "ctrl+option+cmd+R"; "": none.
+    hotkey: str = "ctrl+option+cmd+R"
+    # Take the title and the invitees of the meeting under way from the calendar.
+    use_calendar: bool = True
     # A recording stops by itself after this many minutes without sound; 0: never.
     silence_stop_minutes: float = 15.0
     # ... and after this many hours whatever happens; 0: never.
@@ -101,6 +107,10 @@ SETTING_HELP = {
         'Write a passage as "[unverständlich]" when whisper is less sure than this (0 to 1). '
         "0: never."
     ),
+    "ask_on_calls": "Ask whether to record when Teams, Zoom, Webex or a browser call starts.",
+    "hotkey": 'Key combination that starts and stops a recording, like "ctrl+option+cmd+R". '
+    "Empty: none.",
+    "use_calendar": "Take the meeting's title and invitees from the calendar (needs access).",
     "keep_audio": "Keep the audio after its transcript was written. It is deleted otherwise.",
     "silence_stop_minutes": "Stop a recording after this many minutes of silence. 0: never.",
     "max_recording_hours": "Stop a recording after this many hours in any case. 0: never.",

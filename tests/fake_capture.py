@@ -8,6 +8,10 @@ import wave
 from pathlib import Path
 
 mode = os.environ.get("FAKE_CAPTURE", "ok")
+if "--calendar-now" in sys.argv:
+    # FAKE_CALENDAR is what the calendar says, as the helper prints it.
+    print(os.environ.get("FAKE_CALENDAR", '{"event": "calendar", "access": "not granted"}'))
+    sys.exit(0)
 out = Path(sys.argv[sys.argv.index("--out") + 1])
 
 if mode == "no-microphone":

@@ -79,3 +79,15 @@ def test_with_title_changes_only_the_title_line() -> None:
     assert text == TEXT.replace("title:\n", 'title: "Weekly sync"\n')
     assert with_title(text, "") == TEXT
     assert parse(with_title(TEXT.replace("title:\n", ""), "Added")).title == "Added"
+
+
+def test_the_invited_are_written_and_read_back() -> None:
+    transcript = parse(TEXT)
+    invited = Transcript(
+        transcript.start, transcript.end, transcript.languages, transcript.turns,
+        invited=["Anna Meier", "ben@example.com"],
+    )  # fmt: skip
+    text = render(invited)
+    assert 'invited:\n  - "Anna Meier"\n  - "ben@example.com"\n' in text
+    assert parse(text) == invited
+    assert parse(TEXT).invited == []

@@ -151,3 +151,24 @@ def test_the_chosen_microphone_is_passed_on_and_the_used_one_is_noted(config: Co
     named = start_recording(replace(config, microphone="Studio Mic"), now=at_two)
     assert named.microphone == "Studio Mic"
     named.stop()
+
+
+def test_the_calendars_invitees_are_noted_with_the_recording(
+    config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(
+        "FAKE_CALENDAR",
+        json.dumps({"event": "calendar", "access": "granted", "title": "Steering Committee",
+                    "attendees": ["Anna Meier", "ben@example.com"]}),
+    )  # fmt: skip
+    recording = start_recording(config, now=at_two)
+    folder = recording.stop()
+    assert json.loads((folder / "session.json").read_text())["invited"] == [
+        "Anna Meier",
+        "ben@example.com",
+    ]
+
+
+def test_without_calendar_access_nothing_is_noted(config: Config) -> None:
+    folder = start_recording(config, now=at_two).stop()
+    assert "invited" not in json.loads((folder / "session.json").read_text())

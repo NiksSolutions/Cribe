@@ -189,7 +189,7 @@ function el(tag, props = {}, ...children) {
   for (const [key, value] of Object.entries(props)) {
     if (key === "class") node.className = value;
     else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-    else if (key in node) node[key] = value;
+    else if (key in node && key !== "list") node[key] = value;  // an input's list is read-only
     else node.setAttribute(key, value);
   }
   node.append(...children.filter((child) => child !== null && child !== undefined));
@@ -292,7 +292,8 @@ function ask(question, ok, fields = []) {
 
 // Yes gives the meeting's title ("" when none was typed); Cancel gives null.
 async function askConsent() {
-  const title = el("input", { type: "text", placeholder: "Meeting title (optional)", "aria-label": "Meeting title" });
+  const event = await api.calendar_now();
+  const title = el("input", { type: "text", value: event.title || "", placeholder: "Meeting title (optional)", "aria-label": "Meeting title" });
   return await ask(CONSENT, "Yes", [title]) ? title.value : null;
 }
 
@@ -379,8 +380,12 @@ function showMeeting(meeting) {
 
   if (meeting.unnamed_speakers.length) {
     const message = el("span", { class: "small" });
+    // Names from the calendar invite that no speaker has yet.
+    const invited = el("datalist", { id: "invited" }, ...meeting.invited
+      .filter((name) => !meeting.speakers.includes(name)).map((name) => el("option", { value: name })));
+    parts.push(invited);
     const rows = meeting.unnamed_speakers.map((speaker) => {
-      const input = el("input", { type: "text", placeholder: "Name", value: speaker.candidate, "aria-label": `Name for ${speaker.label}` });
+      const input = el("input", { type: "text", placeholder: "Name", value: speaker.candidate, list: "invited", "aria-label": `Name for ${speaker.label}` });
       const save = async () => {
         if (!input.value.trim()) return;
         const result = await api.name_speaker(meeting.file, speaker.label, input.value);
@@ -541,12 +546,14 @@ async function showSettings() {
 const PERMISSIONS = [
   ["microphone", "Microphone", "Your own voice cannot be recorded."],
   ["screen", "Screen & System Audio Recording", "The other participants cannot be recorded. Cribe keeps no picture; macOS has no narrower permission for system audio."],
+  ["calendar", "Calendar (optional)", "Cribe works without it, but cannot offer the meeting's title and invitees.", true],
 ];
+const REQUIRED = PERMISSIONS.filter(([, , , optional]) => !optional);
 
 function markSetup(state) {
   setupReady = state.ready;
   const missing = state.components.filter((part) => !part.ok).map((part) => part.title)
-    .concat(PERMISSIONS.filter(([key]) => !["granted", "unknown"].includes(state.permissions[key])).map(([, title]) => `${title} permission`));
+    .concat(REQUIRED.filter(([key]) => !["granted", "unknown"].includes(state.permissions[key])).map(([, title]) => `${title} permission`));
   setupMissing = missing.length > 1 ? `${missing[0]} and ${missing.length - 1} more missing` : `${missing[0]} is missing`;
   $("tab-setup").classList.toggle("todo", !state.ready);
 }
@@ -580,7 +587,7 @@ async function showSetup() {
   ]));
 
   const permissions = PERMISSIONS.map(([key, title, without]) => {
-    const value = state.permissions[key];
+    const value = state.permissions[key] || "unknown";
     if (value === "granted") return line(title, "allowed");
     const unknown = value === "unknown";
     return todo(unknown ? "?" : "!", title, [
@@ -591,7 +598,7 @@ async function showSetup() {
       unknown ? null : el("button", { onclick: () => api.open_privacy_settings(key) }, "Open System Settings"),
     ]);
   });
-  const allowed = PERMISSIONS.every(([key]) => state.permissions[key] === "granted");
+  const allowed = REQUIRED.every(([key]) => state.permissions[key] === "granted");
   const sections = [
     el("section", { class: "card" }, el("h2", {}, "Permissions"), ...permissions,
       allowed ? null : el("p", { class: "soft small note" }, "macOS gives these to the app that started Cribe and may ask you to restart it afterwards.")),

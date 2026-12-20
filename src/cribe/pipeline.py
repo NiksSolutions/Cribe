@@ -175,6 +175,7 @@ def _transcribe(
         if any(_is_speech(s) for s in result.segments)
     ))  # fmt: skip
 
+    session = read_session(recording)
     duration = timedelta(seconds=audio_seconds(recording))
     start = _start_time(recording, mic, duration)
     transcript = Transcript(
@@ -183,7 +184,8 @@ def _transcribe(
         languages=languages,
         turns=turns,
         warnings=warnings,
-        title=read_session(recording).get("title", ""),
+        title=str(session.get("title", "")),
+        invited=[str(name) for name in session.get("invited", [])],
     )
     return PipelineResult(transcript, fingerprints, uncertain, clip_spans)
 

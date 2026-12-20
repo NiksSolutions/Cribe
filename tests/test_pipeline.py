@@ -262,3 +262,13 @@ def test_with_speech_on_both_tracks_there_is_no_silence_warning(
 ) -> None:
     text = run(recording, tmp_path, mic=[seg(1, 2, "Hallo.")], system=[seg(3, 4, "Ja.")])
     assert "silent" not in text
+
+
+def test_the_invited_from_the_calendar_go_into_the_transcript(
+    recording: Path, tmp_path: Path
+) -> None:
+    (recording / "session.json").write_text(
+        '{"start": "2026-12-15T14:00:00", "invited": ["Anna Meier"]}', encoding="utf-8"
+    )
+    text = run(recording, tmp_path, mic=[seg(1, 2, "Hallo.")], system=[seg(3, 4, "Ja.")])
+    assert 'invited:\n  - "Anna Meier"\n' in text

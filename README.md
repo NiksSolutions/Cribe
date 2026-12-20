@@ -79,6 +79,14 @@ A named voice is recognised in later meetings. Cribe stores a fingerprint of the
 
 A recording folder holds `mic.wav` (you) and `system.wav` (everyone else). The transcript is written as `<output_dir>/<YYYY-MM-DD HHMM> <title>.md` and its path is printed.
 
+### Calls, the hotkey and the calendar
+
+When Teams, Zoom, Webex, FaceTime, Slack or a browser (for Google Meet or Teams on the web) starts using the microphone while Cribe is idle, Cribe asks: "A call started in Microsoft Teams. Have all participants agreed to being recorded?" It never records without that Yes. It asks once per call; "Not now" leaves the call alone. Switch it off with `ask_on_calls = false`. A browser counts as soon as any page uses the microphone.
+
+`ctrl+option+cmd+R` starts a recording (through the consent question) and stops it, from any app. Change it with `hotkey` (a letter or digit after any of ctrl, option, cmd, shift), or leave it empty for none. If another app holds the same combination, Cribe's does not work.
+
+With calendar access (Setup page, optional), the consent question offers the title of the calendar event under way, and the event's invitees go into the frontmatter as `invited:` and are offered as names when you name speakers. This works with every calendar the Mac's Calendar app shows; an Outlook calendar only if it is added there (System Settings > Internet Accounts > Microsoft Exchange). Switch it off with `use_calendar = false`.
+
 ### Meeting titles
 
 The consent question has a field for the meeting's title; while recording, the window can add or change it, and afterwards "Add title …" on a meeting does. The title goes into the frontmatter (`title:`) and the file name, `2026-12-16 1400 Steering Committee.md`; characters that break file names or Obsidian links (`/ : # [ ] |` and the like) become spaces. Without a title the file is named by date and time alone. Renaming a meeting in the window renames its file and keeps its unnamed speakers; links to the old name in Obsidian are not updated.

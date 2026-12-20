@@ -4,6 +4,11 @@
 //   cribe-capture --list-microphones       print the microphones as JSON
 //   cribe-capture --check                  print the state of both permissions as JSON
 //   cribe-capture --request-permissions    make macOS ask for them, then print the state
+//   cribe-capture --watch [--hotkey ctrl+option+cmd+R]
+//                                          report which apps use the microphone, and
+//                                          presses of the hotkey, until the parent ends
+//   cribe-capture --calendar-now           print the calendar event under way, if any
+//                                          (never asks for calendar access; --request-permissions does)
 //
 // Writes <folder>/mic.wav and <folder>/system.wav (16 kHz, mono, 16 bit) until it
 // receives SIGINT or SIGTERM, or until the process that started it ends. Both files share one time line: a position in the
@@ -17,6 +22,10 @@
 //             3 no screen/system-audio permission, 4 no microphone permission.
 
 import AVFoundation
+import AppKit
+import Carbon.HIToolbox
+import CoreAudio
+import EventKit
 import CoreGraphics
 import CoreMedia
 import Foundation
@@ -252,7 +261,16 @@ func permissionState() -> [String: Any] {
     case .notDetermined: microphone = "not asked"
     default: microphone = "denied"
     }
-    return ["microphone": microphone, "screen": CGPreflightScreenCaptureAccess() ? "granted" : "not granted"]
+    let calendar: String
+    switch EKEventStore.authorizationStatus(for: .event) {
+    case .fullAccess: calendar = "granted"
+    case .notDetermined: calendar = "not asked"
+    default: calendar = "denied"
+    }
+    return [
+        "microphone": microphone, "calendar": calendar,
+        "screen": CGPreflightScreenCaptureAccess() ? "granted" : "not granted",
+    ]
 }
 
 if CommandLine.arguments.dropFirst().first == "--check" {
@@ -262,8 +280,11 @@ if CommandLine.arguments.dropFirst().first == "--check" {
 if CommandLine.arguments.dropFirst().first == "--request-permissions" {
     CGRequestScreenCaptureAccess()
     AVCaptureDevice.requestAccess(for: .audio) { _ in
-        emit("permissions", permissionState())
-        exit(0)
+        // The calendar is optional: asked here, never in the middle of a start.
+        EKEventStore().requestFullAccessToEvents { _, _ in
+            emit("permissions", permissionState())
+            exit(0)
+        }
     }
     dispatchMain()
 }
@@ -315,6 +336,141 @@ if CommandLine.arguments.dropFirst().first == "--list-microphones" {
                 ] as [String: Any]
             }
         ])
+    exit(0)
+}
+
+// MARK: - watching for calls and the hotkey
+
+/// Bundle IDs of the processes that are taking audio from a microphone right now.
+func microphoneUsers() -> [String] {
+    var address = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyProcessObjectList,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    let system = AudioObjectID(kAudioObjectSystemObject)
+    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+    var processes = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &processes) == noErr else { return [] }
+
+    var users = Set<String>()
+    for process in processes {
+        var running: UInt32 = 0
+        var runningSize = UInt32(MemoryLayout<UInt32>.size)
+        address.mSelector = kAudioProcessPropertyIsRunningInput
+        guard AudioObjectGetPropertyData(process, &address, 0, nil, &runningSize, &running) == noErr,
+            running != 0
+        else { continue }
+        var bundle: Unmanaged<CFString>?
+        var bundleSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        address.mSelector = kAudioProcessPropertyBundleID
+        if AudioObjectGetPropertyData(process, &address, 0, nil, &bundleSize, &bundle) == noErr,
+            let name = bundle?.takeRetainedValue() as String?, !name.isEmpty
+        {
+            users.insert(name)
+        }
+    }
+    return users.sorted()
+}
+
+// Virtual key codes of the keys a hotkey may end in.
+let keyCodes: [String: Int] = [
+    "A": kVK_ANSI_A, "B": kVK_ANSI_B, "C": kVK_ANSI_C, "D": kVK_ANSI_D, "E": kVK_ANSI_E,
+    "F": kVK_ANSI_F, "G": kVK_ANSI_G, "H": kVK_ANSI_H, "I": kVK_ANSI_I, "J": kVK_ANSI_J,
+    "K": kVK_ANSI_K, "L": kVK_ANSI_L, "M": kVK_ANSI_M, "N": kVK_ANSI_N, "O": kVK_ANSI_O,
+    "P": kVK_ANSI_P, "Q": kVK_ANSI_Q, "R": kVK_ANSI_R, "S": kVK_ANSI_S, "T": kVK_ANSI_T,
+    "U": kVK_ANSI_U, "V": kVK_ANSI_V, "W": kVK_ANSI_W, "X": kVK_ANSI_X, "Y": kVK_ANSI_Y,
+    "Z": kVK_ANSI_Z, "0": kVK_ANSI_0, "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3,
+    "4": kVK_ANSI_4, "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8,
+    "9": kVK_ANSI_9,
+]
+let modifierFlags: [String: Int] = [
+    "ctrl": controlKey, "control": controlKey, "option": optionKey, "alt": optionKey,
+    "cmd": cmdKey, "command": cmdKey, "shift": shiftKey,
+]
+
+/// A system-wide hotkey through Carbon, which needs no permission (unlike watching
+/// all key presses). `spec` is like "ctrl+option+cmd+R".
+func registerHotkey(_ spec: String) {
+    let parts = spec.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces) }
+    guard let key = parts.last.flatMap({ keyCodes[$0.uppercased()] }) else {
+        emit("warning", ["message": "hotkey '\(spec)' not understood; it ends in a letter or digit"])
+        return
+    }
+    var modifiers = 0
+    for part in parts.dropLast() {
+        guard let flag = modifierFlags[part.lowercased()] else {
+            emit("warning", ["message": "hotkey '\(spec)': unknown modifier '\(part)'"])
+            return
+        }
+        modifiers |= flag
+    }
+    var pressed = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    InstallEventHandler(
+        GetApplicationEventTarget(),
+        { _, _, _ in
+            emit("hotkey")
+            return noErr
+        }, 1, &pressed, nil, nil)
+    var reference: EventHotKeyRef?
+    let id = EventHotKeyID(signature: OSType(0x6372_6962), id: 1)  // 'crib'
+    let status = RegisterEventHotKey(
+        UInt32(key), UInt32(modifiers), id, GetApplicationEventTarget(), 0, &reference)
+    if status != noErr {
+        emit("warning", ["message": "hotkey '\(spec)' is taken by another app"])
+    }
+}
+
+if CommandLine.arguments.dropFirst().first == "--watch" {
+    let rest = Array(CommandLine.arguments.dropFirst(2))
+    if let index = rest.firstIndex(of: "--hotkey"), index + 1 < rest.count, !rest[index + 1].isEmpty {
+        registerHotkey(rest[index + 1])
+    }
+    var last: [String]?
+    Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in
+        let users = microphoneUsers()
+        if users != last {
+            last = users
+            emit("microphone", ["apps": users])
+        }
+    }.fire()
+    let parent = DispatchSource.makeProcessSource(identifier: getppid(), eventMask: .exit, queue: .main)
+    parent.setEventHandler { exit(0) }
+    parent.resume()
+    let app = NSApplication.shared  // the hotkey's events arrive through the app's event loop
+    app.setActivationPolicy(.prohibited)
+    app.run()
+}
+
+// MARK: - the calendar
+
+/// The event under way now (not all-day); the one that started last if several are.
+func currentEvent(_ store: EKEventStore) -> EKEvent? {
+    let now = Date()
+    let soon = now.addingTimeInterval(5 * 60)  // a meeting may be started a little early
+    let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-12 * 3600), end: soon, calendars: nil)
+    return store.events(matching: predicate)
+        .filter { !$0.isAllDay && $0.startDate <= soon && $0.endDate > now }
+        .max { $0.startDate < $1.startDate }
+}
+
+if CommandLine.arguments.dropFirst().first == "--calendar-now" {
+    // Never asks: a question here would hold up the start of a recording.
+    guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
+        emit("calendar", ["access": "not granted"])
+        exit(0)
+    }
+    let store = EKEventStore()
+    var fields: [String: Any] = ["access": "granted"]
+    if let event = currentEvent(store) {
+        fields["title"] = event.title ?? ""
+        fields["attendees"] = (event.attendees ?? []).compactMap { person -> String? in
+            if let name = person.name, !name.isEmpty { return name }
+            let address = person.url.absoluteString
+            return address.hasPrefix("mailto:") ? String(address.dropFirst(7)) : nil
+        }
+    }
+    emit("calendar", fields)
     exit(0)
 }
 

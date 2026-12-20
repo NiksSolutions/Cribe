@@ -8,6 +8,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from cribe.calendar_event import current_event
 from cribe.config import Config
 from cribe.recordings import SESSION_FILE
 
@@ -110,7 +111,10 @@ def start_recording(
 
     # The start is noted now, not before: a permission question can take minutes.
     start = now().isoformat(timespec="seconds")
-    session = {"start": start, "microphone": microphone}
+    session: dict[str, object] = {"start": start, "microphone": microphone}
+    event = current_event(config)
+    if event and event.invited:
+        session["invited"] = event.invited  # for the transcript, and names to choose from
     (folder / SESSION_FILE).write_text(json.dumps(session, ensure_ascii=False), encoding="utf-8")
     return Recording(folder, process, microphone)
 

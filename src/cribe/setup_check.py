@@ -25,6 +25,7 @@ _BUILD_SCRIPT = Path(__file__).parents[2] / "capture" / "build.sh"
 PRIVACY_PANES = {
     "microphone": "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
     "screen": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+    "calendar": "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
 }
 
 

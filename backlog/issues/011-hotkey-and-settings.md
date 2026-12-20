@@ -1,6 +1,6 @@
 ---
 title: Global hotkey and a documented config file
-status: open
+status: done
 type: afk
 blockedBy: [004-menu-bar-start-stop]
 prd: cribe-v1
@@ -18,3 +18,7 @@ A global hotkey toggles Start/Stop (Start still asks for consent). All settings 
 
 ## Notes
 Which hotkey is an open question in the PRD: pick a default and say so in the README.
+
+## Done
+The hotkey came with 025: `ctrl+option+cmd+R` by default (not used by Teams or macOS), a setting, through the consent question, ignored while processing. The settings are documented in the window's Settings page (one line each, with defaults) and in the README, instead of comments in the file; the menu's "Open Cribe" leads there. An invalid value is refused with the setting's name.
+

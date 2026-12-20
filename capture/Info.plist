@@ -8,5 +8,7 @@
 	<string>cribe-capture</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Cribe records your microphone to transcribe your meetings.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Cribe takes the title and the invitees of the meeting under way from your calendar.</string>
 </dict>
 </plist>

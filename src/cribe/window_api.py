@@ -7,6 +7,7 @@ from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
+from cribe.calendar_event import current_event
 from cribe.config import SETTING_HELP, Config, ConfigError, load_config, save_config
 from cribe.control import CONTROL_SOCKET, send
 from cribe.recordings import discard, kept_recording, note_transcript, unfinished_recordings
@@ -150,6 +151,7 @@ class WindowApi:
             ],
             "unnamed_speakers": unnamed,
             "has_audio": kept_recording(self._config, path) is not None,
+            "invited": transcript.invited,
         }
 
     def set_title(self, name: str, title: str) -> dict[str, Any]:
@@ -275,6 +277,11 @@ class WindowApi:
         if current not in {option["value"] for option in options}:
             options.append({"value": current, "label": f"{current} (not connected)"})
         return options
+
+    def calendar_now(self) -> dict[str, Any]:
+        """The calendar's meeting under way, to offer its title: {"title": ..} or {}."""
+        event = current_event(self._config)
+        return {"title": event.title, "invited": event.invited} if event else {}
 
     def choose_path(self, kind: str, current: str) -> str:
         """Let the user pick a folder or file; "" if they cancelled."""

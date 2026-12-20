@@ -95,3 +95,14 @@ After `make app`.
 - [ ] A meeting: "Delete …" asks, then the transcript is in the Finder's Trash and gone from the list. Put back from the Trash, it appears again.
 - [ ] With `keep_audio` on, record a short meeting: it offers "Process again", which writes a second transcript next to the first.
 
+## Calls, hotkey and calendar
+
+- [ ] Join a Teams test call (or start a Zoom/FaceTime call) while Cribe is idle: within a few seconds the consent question says "A call started in Microsoft Teams". "Not now": no further question during this call. Next call: asked again.
+- [ ] The same in a browser with Google Meet or Teams on the web.
+- [ ] While recording or writing a transcript, a call starting asks nothing.
+- [ ] `ctrl+option+cmd+R` in any app: the consent question; Yes records. Pressed again: stops. While the transcript is written: nothing happens.
+- [ ] Settings: change the hotkey to `ctrl+option+cmd+K`, save: the new one works at once, the old one no longer.
+- [ ] Setup: "Calendar (optional)" shows; "Ask now" brings the macOS question naming Cribe.
+- [ ] With access and a calendar event under way: the consent question already holds its title. The transcript's frontmatter lists `invited:`, and naming a speaker offers those names.
+- [ ] On the work Mac: does the Outlook calendar show in the Calendar app? Without it, the calendar part stays empty there.
+

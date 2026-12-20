@@ -8,6 +8,7 @@ from pathlib import Path
 
 import rumps
 
+from cribe.calendar_event import current_event
 from cribe.config import ConfigError, load_config
 from cribe.control import CONTROL_SOCKET, ControlServer
 from cribe.pipeline import process
@@ -24,6 +25,7 @@ from cribe.setup_check import PRIVACY_PANES
 from cribe.speakers import make_speaker_model
 from cribe.transcriber import WhisperCpp
 from cribe.voices import open_library
+from cribe.watcher import CallPrompt, Watcher
 
 CONSENT_QUESTION = "Have all participants agreed to being recorded?"
 
@@ -36,13 +38,17 @@ def _notify(message: str) -> None:
     subprocess.run(["osascript", "-e", script], capture_output=True)
 
 
-def _ask_consent() -> str | None:
-    """None for Cancel; for Yes the meeting's title, "" if none was typed."""
+def _ask_consent(title: str = "", call: str = "") -> str | None:
+    """None for Cancel; for Yes the meeting's title, "" if none was typed.
+
+    `title` is offered (from the calendar); `call` names the app a call started in.
+    """
     window = rumps.Window(
-        title=CONSENT_QUESTION,
+        title=f"A call started in {call}. {CONSENT_QUESTION}" if call else CONSENT_QUESTION,
         message="Meeting title (optional): it names the transcript.",
+        default_text=title,
         ok="Yes",
-        cancel="Cancel",
+        cancel="Not now" if call else "Cancel",
         dimensions=(300, 24),
     )
     response = window.run()
@@ -160,22 +166,44 @@ class CribeApp(rumps.App):  # type: ignore[misc]
         # opened again while it runs (Spotlight, Launchpad, a second double click).
         _on_reopen(lambda: self.on_open_window(None))
         self.on_open_window(None)
+        # Calls and the hotkey are noticed on the watcher's thread and acted on in refresh.
+        self.calls = CallPrompt()
+        self.call_to_ask: str | None = None
+        self.hotkey_pressed = False
+        self.watcher = self._watch()
+
+    def _watch(self) -> Watcher:
+        config = self.settings.config
+        return Watcher(config.capture_helper, config.hotkey, self._on_microphone, self._on_hotkey)
+
+    def _on_microphone(self, apps: list[str]) -> None:
+        call = self.calls.seen(apps)
+        if call and self.settings.config.ask_on_calls and self.session.state is State.IDLE:
+            self.call_to_ask = call
+
+    def _on_hotkey(self) -> None:
+        self.hotkey_pressed = True
 
     def on_toggle(self, _: object) -> None:
         if self.session.state in (State.RECORDING, State.STARTING):
             self.session.stop()  # while starting, this cancels the start
         else:
-            title = ""
-
-            def consent() -> bool:
-                nonlocal title
-                answer = _ask_consent()
-                title = answer or ""
-                return answer is not None
-
-            if self.session.start(consent):
-                self.session.set_title(title)
+            self._start()
         self.refresh(None)
+
+    def _start(self, call: str = "") -> None:
+        """Ask for consent, offering the calendar's title, and start recording on Yes."""
+        event = current_event(self.settings.config)
+        title = ""
+
+        def consent() -> bool:
+            nonlocal title
+            answer = _ask_consent(event.title if event else "", call)
+            title = answer or ""
+            return answer is not None
+
+        if self.session.start(consent):
+            self.session.set_title(title)
 
     def on_open_last(self, _: object) -> None:
         if self.session.last_transcript:
@@ -197,6 +225,7 @@ class CribeApp(rumps.App):  # type: ignore[misc]
             self.refresh(None)
 
     def on_quit(self, _: object) -> None:
+        self.watcher.stop()
         self.session.shutdown()
         self.control.close()
         if self.window and self.window.poll() is None:
@@ -206,6 +235,15 @@ class CribeApp(rumps.App):  # type: ignore[misc]
     def refresh(self, _: object) -> None:
         """Bring title and menu in line with the session; runs every second."""
         session = self.session
+        if self.hotkey_pressed:
+            self.hotkey_pressed = False
+            self.on_toggle(None)
+        call, self.call_to_ask = self.call_to_ask, None
+        if call and session.state is State.IDLE:
+            self._start(call)
+        if self.watcher.hotkey != self.settings.config.hotkey:  # changed in Settings
+            self.watcher.stop()
+            self.watcher = self._watch()
         state = session.state
         if state is State.RECORDING and session.recording_since:
             seconds = int((datetime.now() - session.recording_since).total_seconds())

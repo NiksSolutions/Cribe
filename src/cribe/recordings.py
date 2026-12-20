@@ -10,6 +10,7 @@ import struct
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from cribe.config import Config
 
@@ -34,7 +35,7 @@ class LeftOver:
         return f"Unfinished recording from {when}"
 
 
-def read_session(folder: Path) -> dict[str, str]:
+def read_session(folder: Path) -> dict[str, Any]:
     file = folder / SESSION_FILE
     if not file.exists():
         return {}
@@ -46,7 +47,7 @@ def read_session(folder: Path) -> dict[str, str]:
 
 
 def _update_session(folder: Path, **values: str | None) -> None:
-    session: dict[str, str | None] = dict(read_session(folder))
+    session: dict[str, Any] = dict(read_session(folder))
     session.update(values)
     kept = {key: value for key, value in session.items() if value is not None}
     (folder / SESSION_FILE).write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")

@@ -20,6 +20,9 @@ PLIST = {
     # macOS shows these when it asks for the permissions.
     "NSMicrophoneUsageDescription": "Cribe records your microphone to transcribe your meetings.",
     "NSAudioCaptureUsageDescription": "Cribe records the call's audio to transcribe your meetings.",
+    "NSCalendarsFullAccessUsageDescription": (
+        "Cribe takes the title and the invitees of the meeting under way from your calendar."
+    ),
 }
 
 setup(
