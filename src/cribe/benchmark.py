@@ -11,20 +11,24 @@ import re
 import sys
 import tempfile
 import time
+import wave
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from cribe.config import DEFAULT_CONFIG_PATH, Config, ConfigError, load_config
 from cribe.pipeline import RecordingError, audio_seconds, transcribe_recording
+from cribe.recordings import MIC_TRACK, SYSTEM_TRACK
 from cribe.speakers import SpeakerError, SpeakerModel, make_speaker_model
 from cribe.transcriber import Transcriber, TranscriberError, WhisperCpp
-from cribe.transcript import Turn, parse
+from cribe.transcript import Turn, parse, render
 from cribe.voices import VoiceLibrary
 
 REFERENCE_FILE = "reference.md"
+EXCERPT_MINUTES = 10  # long enough to judge, short enough to correct by hand
 
 # What counts as worse in a comparison: any rise in an error rate beyond rounding,
 # and a slowdown of more than a fifth (timing varies from run to run).
@@ -129,6 +133,38 @@ def recognition(config: Config, clips: list[dict[str, list[float]]]) -> dict[str
             for name, fingerprint in clip.items():
                 voices.add(name, fingerprint)
     return counts
+
+
+def make_reference(
+    transcript: Path, recording: Path, references: Path, minutes: float = EXCERPT_MINUTES
+) -> Path:
+    """A reference folder from a meeting whose audio was kept: about its first minutes.
+
+    The excerpt ends where the first paragraph at or after `minutes` begins, so that
+    no paragraph is cut. `reference.md` is Cribe's transcript of it, to be corrected
+    by hand (and its `languages` set, `[gsw]` for Swiss German) before it counts.
+    """
+    meeting = parse(transcript.read_text(encoding="utf-8"))
+    later = [turn.start for turn in meeting.turns if turn.start >= minutes * 60]
+    cut = later[0] if later else audio_seconds(recording)
+    folder = references / transcript.stem
+    if folder.exists():
+        raise FileExistsError(f"{folder} exists already; a correction there is not overwritten")
+    folder.mkdir(parents=True)
+    for track in (MIC_TRACK, SYSTEM_TRACK):
+        with wave.open(str(recording / track), "rb") as source:
+            frames = source.readframes(int(cut * source.getframerate()))
+            with wave.open(str(folder / track), "wb") as target:
+                target.setparams(source.getparams())
+                target.writeframes(frames)
+    excerpt = replace(
+        meeting,
+        end=meeting.start + timedelta(seconds=cut),
+        turns=[turn for turn in meeting.turns if turn.start < cut],
+        warnings=[],
+    )
+    (folder / REFERENCE_FILE).write_text(render(excerpt), encoding="utf-8")
+    return folder
 
 
 def run_benchmark(

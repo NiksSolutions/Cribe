@@ -7,6 +7,7 @@ from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
+from cribe.benchmark import REFERENCE_FILE, make_reference
 from cribe.calendar_event import current_event
 from cribe.config import SETTING_HELP, Config, ConfigError, load_config, save_config
 from cribe.control import CONTROL_SOCKET, send
@@ -182,6 +183,19 @@ class WindowApi:
             self._trash(audio)
         dismiss_pending(self._config, path)
         return self.meetings()
+
+    def make_reference(self, name: str) -> dict[str, Any]:
+        """Copy about the first 10 minutes into a benchmark reference; opens it to correct."""
+        path = self._file(name)
+        audio = kept_recording(self._config, path)
+        if audio is None:
+            return {"error": "Only a meeting whose audio was kept can become a reference."}
+        try:
+            folder = make_reference(path, audio, self._config.recordings_dir.parent / "references")
+        except OSError as error:
+            return {"error": str(error)}
+        subprocess.run(["open", str(folder / REFERENCE_FILE)], check=False)
+        return {"folder": str(folder)}
 
     def process_again(self, name: str) -> dict[str, Any]:
         """Write a new transcript from the kept audio; the old one stays."""

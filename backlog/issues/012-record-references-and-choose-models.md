@@ -17,3 +17,7 @@ Three or four real meetings are recorded with consent (Swiss German, Standard Ge
 
 ## Notes
 Needs a person: consent of the participants, the recordings, and about 40 minutes of hand-correction. Keep audio (`keep_audio = true`) for these meetings. Also the moment to settle the other open questions: keep or delete audio by default, and whether any client forbids recording.
+
+## Prepared
+Everything but the recordings and the corrections: "Make benchmark reference" in the window (about the first 10 minutes of a meeting with kept audio, ending at a paragraph, into `~/Library/Application Support/Cribe/references/`), `make model-swissgerman` (a pinned, checked Swiss German fine-tune that may be used at work), and the steps in `docs/benchmark.md`. A first, artificial check found the Swiss German model dropping sentences of Standard German speech; see there.
+

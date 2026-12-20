@@ -374,6 +374,7 @@ function showMeeting(meeting) {
         el("button", { onclick: () => api.open_in_editor(meeting.file) }, "Open in editor"),
         el("button", { onclick: () => api.show_in_finder(meeting.file) }, "Show in Finder"),
         meeting.has_audio ? el("button", { title: "Write a new transcript from the kept audio; this one stays", onclick: () => processAgain(meeting) }, "Process again") : null,
+        meeting.has_audio ? el("button", { class: "plain", title: "For measuring transcription quality: about the first 10 minutes, to correct by hand", onclick: () => makeReference(meeting) }, "Make benchmark reference") : null,
         el("button", { class: "plain", onclick: () => deleteMeeting(meeting) }, "Delete …"))),
   ];
   for (const warning of meeting.warnings) parts.push(el("div", { class: "warning" }, `Note: ${warning}`));
@@ -432,6 +433,11 @@ async function deleteMeeting(meeting) {
   }
   selected = null;
   showList();
+}
+
+async function makeReference(meeting) {
+  const result = await api.make_reference(meeting.file);
+  await ask(result.error || `Reference made in ${result.folder}. Correct reference.md (it is open now): every word as it was said, written as Standard German, and set "languages:" to [gsw] for Swiss German, [de] or [en].`, "OK");
 }
 
 async function processAgain(meeting) {

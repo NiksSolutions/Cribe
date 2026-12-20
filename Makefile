@@ -1,4 +1,4 @@
-.PHONY: app app-standalone lock setup check test capture whisper models
+.PHONY: app app-standalone lock setup check test capture whisper models model-swissgerman
 
 # Installs the exact versions in constraints.txt, the ones the checks last passed with.
 setup:
@@ -49,6 +49,16 @@ models:
 		&& rm -rf sherpa-onnx-pyannote-segmentation-3-0 sherpa-onnx-pyannote-segmentation-3-0.tar.bz2
 	cd "$(MODELS)" && curl -fsSL -O $(SHERPA)/speaker-recongition-models/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx
 	cd "$(MODELS)" && curl -fsSL -O https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin
+
+# A Swiss German fine-tune of large-v3-turbo (574 MB, MIT, trained on CC BY 4.0 data),
+# to compare with the default in the benchmark (docs/benchmark.md). Pinned and checked.
+SWISS = https://huggingface.co/Momolio/whisper-large-v3-turbo-swissgerman-ggml/resolve/d28e3acf62dc0819b62ad35bb980ca8bd9f82255/ggml-large-v3-turbo-swissgerman-q5_0.bin
+SWISS_SHA256 = c7cfb61c97a0769648fd9880ea7c4f49e3b00c30d3c22e929a4c9ddbcf236209
+model-swissgerman:
+	mkdir -p "$(MODELS)"
+	cd "$(MODELS)" && curl -fL -o swissgerman.part $(SWISS) \
+		&& echo "$(SWISS_SHA256)  swissgerman.part" | shasum -a 256 -c - \
+		&& mv swissgerman.part ggml-large-v3-turbo-swissgerman-q5_0.bin
 
 check:
 	.venv/bin/ruff check .

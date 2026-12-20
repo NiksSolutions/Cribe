@@ -168,3 +168,33 @@ def test_run_reports_voices_across_clips(references: Path) -> None:
     speakers = FakeSpeakers([SpeakerSpan(2, 3, 0)], {0: [1.0, 0.0]})
     result = run_benchmark(references, Config(user_name="Kim"), fake(), speakers)
     assert result["voices"] == {"recognised": 0, "heard_again": 0, "wrong_name": 1}
+
+
+def test_a_reference_is_the_first_minutes_ending_where_a_paragraph_begins(
+    tmp_path: Path,
+) -> None:
+    recording = tmp_path / "recording"
+    recording.mkdir()
+    write_wav(recording / "mic.wav", 900, rate=100)
+    write_wav(recording / "system.wav", 900, rate=100)
+    start = datetime(2026, 12, 15, 14, 0)
+    meeting = Transcript(
+        start=start,
+        end=datetime(2026, 12, 15, 14, 15),
+        languages=["de"],
+        turns=[Turn(0, "Kim", "Hallo."), Turn(590, "Anna", "Lang."), Turn(615, "Kim", "Später.")],
+        warnings=["mic track silent"],
+        title="Sync",
+    )
+    transcript = tmp_path / "2026-12-15 1400 Sync.md"
+    transcript.write_text(render(meeting), encoding="utf-8")
+
+    folder = benchmark.make_reference(transcript, recording, tmp_path / "references")
+    assert folder == tmp_path / "references" / "2026-12-15 1400 Sync"
+    reference = benchmark.parse((folder / "reference.md").read_text(encoding="utf-8"))
+    assert [turn.text for turn in reference.turns] == ["Hallo.", "Lang."]
+    assert reference.end == datetime(2026, 12, 15, 14, 10) and reference.warnings == []
+    assert benchmark.audio_seconds(folder) == 615
+
+    with pytest.raises(FileExistsError):  # a correction is never overwritten
+        benchmark.make_reference(transcript, recording, tmp_path / "references")

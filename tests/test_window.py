@@ -429,3 +429,21 @@ def test_paths_get_a_chooser_language_a_list_and_thresholds_a_maximum(
     assert api.choose_path("folder", "/x") == "/Users/kim/Obsidian/Meetings"
     assert api.choose_path("file", "/y") == ""
     assert asked == [("folder", "/x"), ("file", "/y")]
+
+
+def test_a_meeting_with_kept_audio_becomes_a_benchmark_reference(
+    api: WindowApi, config: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import cribe.window_api
+
+    opened: list[list[str]] = []
+    monkeypatch.setattr(cribe.window_api.subprocess, "run", lambda args, **_: opened.append(args))
+    other = meeting(tmp_path, config, day=14)
+    assert "error" in api.make_reference(other.name)
+
+    made = api.make_reference(kept(config, tmp_path).name)
+    folder = Path(made["folder"])
+    assert folder.parent == config.recordings_dir.parent / "references"
+    assert {p.name for p in folder.iterdir()} == {"mic.wav", "system.wav", "reference.md"}
+    assert opened == [["open", str(folder / "reference.md")]]
+    assert "exists already" in api.make_reference(folder.name + ".md")["error"]
